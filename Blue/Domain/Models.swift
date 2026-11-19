@@ -102,6 +102,19 @@ struct WebSource: Codable, Hashable, Sendable {
     var title: String
     var summary: String
     var url: URL
+    var thumbnailURL: URL?
+    var imageCreditURL: URL?
+
+    var safeThumbnail: URL? {
+        guard let thumbnailURL, thumbnailURL.scheme == "https",
+            ["upload.wikimedia.org", "thumb.wikimedia.org"].contains(thumbnailURL.host),
+            thumbnailURL.user == nil, thumbnailURL.password == nil, thumbnailURL.port == nil,
+            let imageCreditURL, imageCreditURL.scheme == "https", imageCreditURL.user == nil,
+            imageCreditURL.password == nil, imageCreditURL.port == nil,
+            let host = imageCreditURL.host, host == "commons.wikimedia.org" || host.hasSuffix(".wikipedia.org")
+        else { return nil }
+        return thumbnailURL
+    }
 }
 
 struct Record: Codable, Hashable, Identifiable, Sendable {

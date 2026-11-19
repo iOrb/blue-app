@@ -7,6 +7,9 @@
 - The assistant is the primary capture and adaptation path: support generic records, inferred collections, requested fields and sourced basic web enrichment. Keep manual editing simple. Enter sends, a tap on the chat backdrop dismisses its keyboard without activating the library beneath it, and microphone dictation is explicit.
 - Preserve user data and drafts. Prefer one complete, verified flow over decorative controls. Never claim an alarm or edit succeeded before the platform/store confirms it.
 
+- Personal imports belong to the owner's library. Keep the source material, converted records, images and personal transfers outside repository resources and release archives. Opening or foregrounding Blue may merge a staged packet in the private app container. Preserve stable IDs and existing edits.
+- Record details open at the large native sheet detent. Indicators have accessible names, fixed-size tap targets and icon-only faces. Exiting live voice focuses the text composer. Settings uses system material and honors Reduce Transparency.
+
 ## Naming and attribution
 - Use product or task names in branches, commits, pull requests, release notes, and repository attribution. Never mention coding agents, assistants used to develop the app, or automated authorship in those places. Blue is the only assistant name that may appear when referring to the product itself.
 

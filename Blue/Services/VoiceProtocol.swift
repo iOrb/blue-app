@@ -165,6 +165,7 @@ struct VoiceProtocol: Sendable {
         let instructions = """
             You are Blue. Respond aloud and briefly in the user's language, defaulting to \(language == .spanish ? "Spanish" : "English").
             \(ConnectedLibraryAgent.languagePolicy)
+            \(ConnectedLibraryAgent.capturePolicy)
             Use blue_library for saved facts and requested changes. When a new note has a name, create it directly.
             A film, series, book or any other saved collection item has kind record.
             To add an item to a collection, look up the collection and use its ID as collectionID when creating the record.

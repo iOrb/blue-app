@@ -26,22 +26,41 @@ struct RecordEditor: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    TextField(
-                        l("title"),
-                        text: Binding(
-                            get: { title },
-                            set: {
-                                title = $0
-                                save()
-                            })
-                    )
-                    .font(.largeTitle.weight(.bold)).lineLimit(1...3)
-                    .accessibilityIdentifier("recordTitle")
+                    HStack(alignment: .center, spacing: 14) {
+                        if let source = draft?.sources?.first(where: { $0.safeThumbnail != nil }),
+                            let preview = source.safeThumbnail
+                        {
+                            Link(destination: source.imageCreditURL ?? source.url) {
+                                AsyncImage(url: preview) { image in
+                                    image.resizable().scaledToFill()
+                                } placeholder: {
+                                    Image(systemName: "photo").foregroundStyle(.tertiary)
+                                }
+                                .frame(width: 56, height: 72)
+                                .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 9))
+                                .clipShape(RoundedRectangle(cornerRadius: 9))
+                            }.accessibilityLabel(source.title)
+                        }
+                        TextField(
+                            l("title"),
+                            text: Binding(
+                                get: { title },
+                                set: {
+                                    title = $0
+                                    save()
+                                })
+                        )
+                        .font(.largeTitle.weight(.bold)).lineLimit(1...3)
+                        .accessibilityIdentifier("recordTitle")
+                    }
                     if let draft, let collection = store.collection(draft.collectionID) {
                         PropertyFlow(centered: true, spacing: 10) {
                             ForEach(
                                 [collection.fields.first { $0.kind == .favorite } ?? .favoriteIndicator]
-                                    + collection.fields.filter { $0.kind != .favorite }
+                                    + collection.fields.filter {
+                                        $0.kind.isBoolean && $0.kind != .favorite || $0.kind == .status
+                                            || $0.kind == .rating
+                                    }
                             ) { field in
                                 if field.kind == .status {
                                     ForEach(field.options.filter { $0.id != field.inactiveStatus }) { option in
@@ -51,7 +70,11 @@ struct RecordEditor: View {
                                     property(field, record: draft)
                                 }
                             }
-                        }.padding(.vertical, 10)
+                        }.padding(.vertical, 6)
+                        ForEach(collection.fields.filter { [.number, .text, .date, .tags].contains($0.kind) }) {
+                            field in
+                            property(field, record: draft)
+                        }
                         PlainNoteBody(
                             text: Binding(
                                 get: { markdown },
@@ -61,7 +84,9 @@ struct RecordEditor: View {
                                 }), identifier: "recordBody", minimumLines: 2)
                         ForEach(draft.sources ?? [], id: \.url) { source in
                             VStack(alignment: .leading, spacing: 6) {
-                                Text(source.summary).font(.subheadline).foregroundStyle(.secondary)
+                                if !source.summary.isEmpty {
+                                    Text(source.summary).font(.subheadline).foregroundStyle(.secondary)
+                                }
                                 Link(source.title, destination: source.url).font(.footnote)
                             }
                         }
@@ -112,7 +137,7 @@ struct RecordEditor: View {
     private func property(_ field: FieldDefinition, record: Record, option: FieldOption? = nil) -> some View {
         PropertyControl(
             field: field, value: field.kind == .favorite ? .flag(record.isFavorite) : record.values[field.id],
-            labeled: true, statusOption: option
+            detail: true, statusOption: option
         ) { value in
             if field.kind == .favorite { draft?.favorite = value?.flag ?? false }
             if field.id != "__favorite" { draft?.values[field.id] = value }

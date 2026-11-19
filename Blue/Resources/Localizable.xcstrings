@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "settings.transfer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import and export"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importar y exportar"
+          }
+        }
+      }
+    },
     "artwork.useTheme": {
       "extractionState": "manual",
       "localizations": {

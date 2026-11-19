@@ -159,7 +159,7 @@ struct BlueRoot: View {
         }
         .blueSheet(
             isPresented: Binding(get: { navigation.detail != nil }, set: { if !$0 { navigation.detail = nil } }),
-            title: "", ownHeader: true
+            title: "", ownHeader: true, style: .detail
         ) {
             switch navigation.detail {
             case .record(let id): RecordEditor(recordID: id)
@@ -169,7 +169,8 @@ struct BlueRoot: View {
         }
         .blueSheet(
             isPresented: Binding(get: { navigation.settingsPresented }, set: { navigation.settingsPresented = $0 }),
-            title: l("settings.title"), initialHeight: 500, onDismiss: { navigation.assistantSetupRequested = false }
+            title: l("settings.title"), initialHeight: 540, style: .settings,
+            onDismiss: { navigation.assistantSetupRequested = false }
         ) {
             SettingsView()
         }
@@ -197,7 +198,10 @@ struct BlueRoot: View {
         }
         .environment(navigation).environment(assistant).environment(alarms).environment(backup)
         .environment(drive).environment(driveBackup)
-        .task { drive.restore() }
+        .task {
+            importPendingLibrary()
+            drive.restore()
+        }
         .onChange(of: store.generation) { _, _ in saveDriveCopy() }
         .onChange(of: drive.hasBackupPermission) { _, allowed in
             if allowed { saveDriveCopy(verify: true) } else { driveBackup.stop() }
@@ -223,6 +227,7 @@ struct BlueRoot: View {
         }
         .onChange(of: phase) { _, phase in
             if phase == .active {
+                importPendingLibrary()
                 alarms.reconcile()
                 drive.restore()
                 saveDriveCopy(verify: true)
@@ -292,6 +297,10 @@ struct BlueRoot: View {
         .accessibilityHidden(navigation.assistantExpanded)
         .toolbar(navigation.deletingRecordsIn == nil ? .visible : .hidden, for: .tabBar)
     }
+    private func importPendingLibrary() {
+        do { try store.importPendingLibrary() } catch { navigation.noticeKey = "settings.importFailed" }
+    }
+
     private func saveDriveCopy(verify: Bool = false) {
         guard drive.connected, drive.hasBackupPermission else { return }
         driveBackup.schedule(AppBackupSnapshot.capture(library: store.state), connection: drive, verify: verify)

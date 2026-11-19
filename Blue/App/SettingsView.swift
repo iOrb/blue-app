@@ -74,6 +74,19 @@ struct SettingsView: View {
                     }
                     .id("assistantSettings").listRowBackground(assistantRowBackground)
                     HStack(spacing: 12) {
+                        assistantTile("settings.keyCaption", symbol: "key")
+                        SecureField(l("settings.apiKey"), text: $apiKey)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .focused($editingKey)
+                            .accessibilityIdentifier("assistantAPIKey")
+                    }.listRowBackground(assistantRowBackground)
+                    if let connectionStatus {
+                        Label(l(connectionStatus), systemImage: connected ? "checkmark.circle.fill" : "circle.dotted")
+                            .font(.footnote)
+                            .foregroundStyle(connected ? Color.green : Color.secondary)
+                            .accessibilityIdentifier("assistantHealth")
+                    }
+                    HStack(spacing: 12) {
                         assistantTile("settings.model", symbol: "cpu")
                         Spacer()
                         Picker(l("settings.model"), selection: $model) {
@@ -100,19 +113,6 @@ struct SettingsView: View {
                         }.labelsHidden().accessibilityLabel(l("settings.transcriptionModel"))
                             .accessibilityIdentifier("assistantTranscriptionModel")
                     }.listRowBackground(assistantRowBackground)
-                    HStack(spacing: 12) {
-                        assistantTile("settings.keyCaption", symbol: "key")
-                        SecureField(l("settings.apiKey"), text: $apiKey)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .focused($editingKey)
-                            .accessibilityIdentifier("assistantAPIKey")
-                    }.listRowBackground(assistantRowBackground)
-                    if let connectionStatus {
-                        Label(l(connectionStatus), systemImage: connected ? "checkmark.circle.fill" : "circle.dotted")
-                            .font(.footnote)
-                            .foregroundStyle(connected ? Color.green : Color.secondary)
-                            .accessibilityIdentifier("assistantHealth")
-                    }
                     Text(l("settings.assistantPrivacy")).font(.footnote).foregroundStyle(.secondary)
                         .listRowBackground(Color.clear)
                 }
@@ -156,7 +156,14 @@ struct SettingsView: View {
                         }
                         ErrorLine(key: driveBackup.errorKey)
                     }
-                    Button(l("settings.import")) { importing = true }
+                    ErrorLine(key: drive.errorKey == nil ? backup.errorKey : nil)
+                }
+                collapsible("transfer", title: "settings.transfer") {
+                    Button {
+                        importing = true
+                    } label: {
+                        Label(l("settings.import"), systemImage: "square.and.arrow.down")
+                    }
                     Button(l("settings.export")) {
                         do {
                             document = JSONExport(data: try store.export())
@@ -165,7 +172,7 @@ struct SettingsView: View {
                     }
 
                     if imported { Text(l("settings.imported")).foregroundStyle(.secondary) }
-                    ErrorLine(key: backup.errorKey ?? error)
+                    ErrorLine(key: error)
                 }
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 collapsible("appearance", title: "settings.appearance") {
@@ -197,7 +204,7 @@ struct SettingsView: View {
                 }
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
-            .listStyle(.plain).scrollContentBackground(.hidden)
+            .listStyle(.insetGrouped).scrollContentBackground(.hidden)
             .contentMargins(.bottom, 24, for: .scrollContent)
             .mask {
                 VStack(spacing: 0) {
@@ -276,7 +283,7 @@ struct SettingsView: View {
         -> some View
     {
         Section {
-            if expandedSections.contains(id) { content() }
+            if expandedSections.contains(id) { content().listRowBackground(Color.clear) }
         } header: {
             Button {
                 withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
@@ -288,8 +295,10 @@ struct SettingsView: View {
                     Spacer()
                     Image(systemName: expandedSections.contains(id) ? "chevron.down" : "chevron.right")
                         .font(.caption.weight(.semibold))
-                }.frame(minHeight: 38).contentShape(Rectangle())
-            }.buttonStyle(BlueRowPress())
+                }.font(.headline).foregroundStyle(.primary)
+                    .padding(.horizontal, 14).frame(minHeight: 44).contentShape(Capsule())
+            }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: Capsule())
+                .textCase(nil)
                 .accessibilityIdentifier("settingsSection-\(id)")
                 .accessibilityValue(l(expandedSections.contains(id) ? "settings.expanded" : "settings.collapsed"))
         }

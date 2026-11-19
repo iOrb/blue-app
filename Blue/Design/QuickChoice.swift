@@ -60,7 +60,7 @@ struct IndicatorControl: View {
     var action: () -> Void
     @Environment(Localizer.self) private var l
     var body: some View {
-        PropertyButton(color: field.indicatorColor, action: action) {
+        Button(action: action) {
             HStack(spacing: 9) {
                 ItemGlyph(symbol: field.indicatorSymbol)
                     .symbolVariant(selected ? .fill : .none)
@@ -72,7 +72,7 @@ struct IndicatorControl: View {
 
                 if showsLabel { Text(l.text(field.label)).font(.subheadline).foregroundStyle(.primary) }
             }.contentShape(Rectangle())
-        }.frame(minWidth: compact ? 34 : 44, minHeight: 44).contentShape(Rectangle())
+        }.buttonStyle(PropertyPress()).frame(minWidth: compact ? 34 : 44, minHeight: 44).contentShape(Rectangle())
             .accessibilityLabel(
                 l.text(field.label)
             )
@@ -101,97 +101,16 @@ extension FieldDefinition {
     }
     var numberOptions: [Double] {
         let lower = minimum ?? 0
-        let upper = maximum ?? (kind == .rating ? 10 : 100)
+        let upper = maximum ?? max(lower, kind == .rating ? 10 : 100)
         let increment = step ?? (kind == .rating ? 0.5 : 1)
         guard lower.isFinite, upper.isFinite, increment > 0, upper >= lower else { return [] }
         return (0...min(1000, Int((upper - lower) / increment))).map { lower + Double($0) * increment }
     }
 }
 
-private struct PropertyButton<Label: View>: View {
-    let color: Color
-    let action: () -> Void
-    @ViewBuilder var label: () -> Label
-    @State private var burst: PropertyBurst?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        Button {
-            if !reduceMotion { burst = PropertyBurst() }
-            action()
-        } label: {
-            label()
-        }
-        .buttonStyle(PropertyPress())
-        .overlay {
-            if let burst {
-                burst.view(color: color)
-                    .frame(width: 96, height: 96)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
-        .task(id: burst?.id) {
-            guard let id = burst?.id else { return }
-            do {
-                try await Task.sleep(for: .milliseconds(350))
-                if burst?.id == id { burst = nil }
-            } catch {}
-        }
-    }
-}
-
 private struct PropertyPress: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(
-                configuration.isPressed ? Color.primary.opacity(0.08) : .clear,
-                in: RoundedRectangle(cornerRadius: 9)
-            )
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.93 : 1)
-            .animation(reduceMotion ? nil : .spring(duration: 0.19, bounce: 0.28), value: configuration.isPressed)
-    }
-}
-
-private struct PropertyBurst {
-    struct Particle {
-        let angle: Double
-        let offset: Double
-        let distance: Double
-        let size: Double
-    }
-
-    let id = UUID()
-    let start = Date()
-    let particles = (0..<7).map { index in
-        Particle(
-            angle: Double(index) * 2 * .pi / 7 + .random(in: -0.38...0.38),
-            offset: .random(in: 6...13),
-            distance: .random(in: 15...29),
-            size: .random(in: 1.6...3.5)
-        )
-    }
-
-    func view(color: Color) -> some View {
-        TimelineView(.animation) { timeline in
-            let progress = min(1, max(0, timeline.date.timeIntervalSince(start) / 0.35))
-            let travel = 1 - (1 - progress) * (1 - progress)
-            Canvas { context, size in
-                for particle in particles {
-                    let radius = particle.offset + particle.distance * travel
-                    let diameter = particle.size * (1 - 0.45 * progress)
-                    let center = CGPoint(
-                        x: size.width / 2 + cos(particle.angle) * radius,
-                        y: size.height / 2 + sin(particle.angle) * radius
-                    )
-                    let bounds = CGRect(
-                        x: center.x - diameter / 2, y: center.y - diameter / 2, width: diameter, height: diameter)
-                    context.fill(Path(ellipseIn: bounds), with: .color(color.opacity(0.9 * (1 - progress))))
-                }
-            }
-        }
+        configuration.label.opacity(configuration.isPressed ? 0.62 : 1)
     }
 }
 
@@ -200,6 +119,7 @@ struct PropertyControl: View {
     let value: FieldValue?
     var filter = false
     var labeled = false
+    var detail = false
     var compact = false
     var statusOption: FieldOption?
     var save: (FieldValue?) -> Void
@@ -208,14 +128,26 @@ struct PropertyControl: View {
     @State private var showing = false
     var body: some View {
         Group {
-            if field.kind.isBoolean {
+            if detail && [.tags, .text, .date, .number].contains(field.kind) {
+                Button {
+                    showing = true
+                } label: {
+                    HStack(spacing: 10) {
+                        Label(l.text(field.label), systemImage: field.kind.symbol).foregroundStyle(.secondary)
+                        Spacer(minLength: 8)
+                        Text(value == nil ? "·" : l.value(value, field: field))
+                            .multilineTextAlignment(.trailing).lineLimit(3)
+                    }.font(.subheadline).frame(minHeight: 44).contentShape(Rectangle())
+                }.buttonStyle(PropertyPress()).accessibilityIdentifier("property-\(field.id)")
+            } else if field.kind.isBoolean {
                 VStack(spacing: 4) {
                     IndicatorControl(field: field, selected: value?.flag == true, compact: compact) {
                         save(.flag(!(value?.flag ?? false)))
                     }
                     .background(
-                        labeled ? Color.secondary.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 12))
-                    if labeled { fieldCaption(l.text(field.label)) }
+                        (labeled || detail) ? Color.secondary.opacity(0.09) : .clear,
+                        in: RoundedRectangle(cornerRadius: 12))
+                    if labeled && !detail { fieldCaption(l.text(field.label)) }
                 }
             } else if field.kind == .status {
                 HStack(alignment: .top, spacing: compact ? 1 : 7) {
@@ -225,7 +157,7 @@ struct PropertyControl: View {
                         }
                     ) { option in
                         let selected = value?.text == option.id
-                        PropertyButton(color: field.indicatorColor) {
+                        Button {
                             save(
                                 selected
                                     ? (filter ? nil : field.inactiveStatus.map(FieldValue.option)) : .option(option.id))
@@ -237,17 +169,17 @@ struct PropertyControl: View {
                                     .saturation(selected ? 1 : 0)
                                     .frame(width: compact ? 34 : 44, height: 44)
                                     .background(
-                                        labeled ? Color.secondary.opacity(0.10) : .clear,
+                                        (labeled || detail) ? Color.secondary.opacity(0.09) : .clear,
                                         in: RoundedRectangle(cornerRadius: 12))
-                                if labeled { fieldCaption(l.text(option.label)) }
+                                if labeled && !detail { fieldCaption(l.text(option.label)) }
                             }
-                        }.accessibilityLabel(l.text(option.label))
+                        }.buttonStyle(PropertyPress()).accessibilityLabel(l.text(option.label))
                             .accessibilityValue(l(selected ? "yes" : "no"))
                             .accessibilityIdentifier("option-\(field.id)-\(option.id)")
                     }
                 }
             } else {
-                PropertyButton(color: field.indicatorColor) {
+                Button {
                     showing = true
                 } label: {
                     VStack(spacing: 4) {
@@ -268,11 +200,12 @@ struct PropertyControl: View {
                         }.frame(width: labeled ? 44 : nil, height: labeled ? 44 : nil)
                             .frame(minWidth: compact ? 34 : 44, minHeight: 44).contentShape(Rectangle())
                             .background(
-                                labeled ? Color.secondary.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 12)
+                                (labeled || detail) ? Color.secondary.opacity(0.09) : .clear,
+                                in: RoundedRectangle(cornerRadius: 12)
                             )
-                        if labeled { fieldCaption(l.text(field.label)) }
+                        if labeled && !detail { fieldCaption(l.text(field.label)) }
                     }
-                }.accessibilityLabel(l.text(field.label))
+                }.buttonStyle(PropertyPress()).accessibilityLabel(l.text(field.label))
                     .accessibilityValue(l.value(value, field: field)).accessibilityIdentifier("property-\(field.id)")
             }
         }
@@ -349,6 +282,7 @@ struct RecordIndicators: View {
             (includeFavorite ? [collection.fields.first { $0.kind == .favorite } ?? .favoriteIndicator] : [])
             + collection.fields.filter {
                 $0.kind != .favorite
+                    && (!compact || $0.showInRow)
                     && ($0.kind.isBoolean || $0.kind == .status || $0.kind == .number || $0.kind == .rating
                         || record.values[$0.id] != nil)
             }

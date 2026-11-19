@@ -47,17 +47,21 @@ private struct BlueSheetHeight: PreferenceKey {
     }
 }
 
+enum BlueSheetStyle { case fitted, detail, settings }
+
 private struct BlueSheet<Content: View>: View {
     let title: String
     let ownHeader: Bool
     let initialHeight: CGFloat
     let allowsExpansion: Bool
+    let style: BlueSheetStyle
     let close: @MainActor () -> Void
     @ViewBuilder var content: () -> Content
     @State private var measuredHeight: CGFloat = 0
     @State private var expanded = false
     @Environment(\.colorScheme) private var colorScheme
 
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     private var surface: Color {
         colorScheme == .dark ? Color(white: 0.12) : Color(uiColor: .systemBackground)
     }
@@ -77,12 +81,15 @@ private struct BlueSheet<Content: View>: View {
         .environment(\.blueSheetDismiss, close)
         .onPreferenceChange(BlueSheetHeight.self) { if $0 > 0 { measuredHeight = $0.rounded(.up) } }
         .presentationDetents(
-            allowsExpansion ? [compactDetent, .large] : [compactDetent],
-            selection: Binding(get: { expanded ? .large : compactDetent }, set: { expanded = $0 == .large })
+            style == .detail ? [.large] : (allowsExpansion ? [compactDetent, .large] : [compactDetent]),
+            selection: Binding(
+                get: { style == .detail || expanded ? .large : compactDetent }, set: { expanded = $0 == .large })
         )
         .presentationDragIndicator(.hidden)
         .presentationBackgroundInteraction(.disabled)
-        .presentationBackground(surface)
+        .presentationBackground(
+            style == .settings && !reduceTransparency ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(surface)
+        )
         .presentationCornerRadius(30)
         .accessibilityAction(.escape, close)
     }
@@ -91,13 +98,14 @@ private struct BlueSheet<Content: View>: View {
 extension View {
     func blueSheet<Content: View>(
         isPresented: Binding<Bool>, title: String, initialHeight: CGFloat = 380, ownHeader: Bool = false,
-        allowsExpansion: Bool = true,
+        allowsExpansion: Bool = true, style: BlueSheetStyle = .fitted,
         onDismiss: (() -> Void)? = nil,
         @ViewBuilder content: @escaping () -> Content
     ) -> some View {
         sheet(isPresented: isPresented, onDismiss: onDismiss) {
             BlueSheet(
                 title: title, ownHeader: ownHeader, initialHeight: initialHeight, allowsExpansion: allowsExpansion,
+                style: style,
                 close: { isPresented.wrappedValue = false }, content: content
             )
         }

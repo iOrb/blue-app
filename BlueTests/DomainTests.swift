@@ -277,6 +277,32 @@ struct PersistenceTests {
         #expect(target.collection(newID) == nil)
         #expect(target.record(movie.id)?.title == "My edit")
     }
+    @Test func privateImportIsAtomicRepeatableAndKeepsEdits() throws {
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let packet = directory.appending(path: "Incoming.blueimport")
+        let source = try LibraryStore(inMemory: true, seed: false)
+        let target = try LibraryStore(inMemory: true, seed: false)
+        let collectionID = try source.createCollection(title: "Example", fields: [])
+        try target.importBackup(source.export())
+        let first = Record(collectionID: collectionID, title: "First")
+        try source.saveRecord(first, expectedRevision: nil)
+        try source.export().write(to: packet)
+        #expect(try target.importPendingLibrary(in: directory))
+        #expect(target.record(first.id)?.title == "First")
+        #expect(try !target.importPendingLibrary(in: directory))
+        let generation = target.generation
+        try source.export().write(to: packet)
+        #expect(try target.importPendingLibrary(in: directory))
+        #expect(target.generation == generation)
+        try source.update { $0.records.append(Record(collectionID: UUID(), title: "Orphan")) }
+        try source.export().write(to: packet)
+        #expect(throws: BlueError.invalidValue) { try target.importPendingLibrary(in: directory) }
+        #expect(FileManager.default.fileExists(atPath: packet.path))
+        #expect(target.generation == generation)
+    }
+
     @Test func recordEditSurvivesRelaunchAndDoesNotReseed() throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

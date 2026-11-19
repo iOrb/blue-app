@@ -253,6 +253,7 @@ struct AssistantDock: View {
     private func showChat() {
         chat = true
         live.stop()
+        focused = true
     }
 
     private func stopAudio() {

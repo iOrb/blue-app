@@ -123,19 +123,26 @@ final class LibraryStore {
         return next
     }
 
-    private func persist(_ state: LibraryState) throws {
+    private func persist(_ state: LibraryState, previous: LibraryState? = nil) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         var payloads = ["metadata:initialized": Data([1]), "metadata:eventsVersion": Data([3])]
-        func encode<T: Encodable & Identifiable>(_ values: [T], kind: String) throws where T.ID == UUID {
-            for value in values { payloads["\(kind):\(value.id.uuidString)"] = try encoder.encode(value) }
+        var retained = Set(payloads.keys)
+        func encode<T: Encodable & Equatable & Identifiable>(_ values: [T], previous: [T]?, kind: String) throws
+        where T.ID == UUID {
+            let old = Dictionary(uniqueKeysWithValues: (previous ?? []).map { ($0.id, $0) })
+            for value in values {
+                let key = "\(kind):\(value.id.uuidString)"
+                retained.insert(key)
+                if old[value.id] != value { payloads[key] = try encoder.encode(value) }
+            }
         }
-        try encode(state.folders, kind: "folder")
-        try encode(state.collections, kind: "collection")
-        try encode(state.records, kind: "record")
-        try encode(state.notes, kind: "note")
-        try encode(state.alarms, kind: "alarm")
-        try encode(state.events ?? [], kind: "event")
+        try encode(state.folders, previous: previous?.folders, kind: "folder")
+        try encode(state.collections, previous: previous?.collections, kind: "collection")
+        try encode(state.records, previous: previous?.records, kind: "record")
+        try encode(state.notes, previous: previous?.notes, kind: "note")
+        try encode(state.alarms, previous: previous?.alarms, kind: "alarm")
+        try encode(state.events ?? [], previous: previous?.events, kind: "event")
         for (key, value) in payloads {
             if let entity = entities[key] {
                 if entity.payload != value { entity.payload = value }
@@ -145,7 +152,7 @@ final class LibraryStore {
                 entities[key] = entity
             }
         }
-        for key in Array(entities.keys) where payloads[key] == nil {
+        for key in Array(entities.keys) where !retained.contains(key) {
             if let entity = entities.removeValue(forKey: key) { context.delete(entity) }
         }
         do { try context.save() } catch {
@@ -160,7 +167,8 @@ final class LibraryStore {
     func update(_ mutation: (inout LibraryState) throws -> Void) throws {
         var next = state
         try mutation(&next)
-        try persist(next)
+        guard next != state else { return }
+        try persist(next, previous: state)
         state = next
         generation += 1
     }
@@ -359,6 +367,18 @@ final class LibraryStore {
         return try encoder.encode(state)
     }
 
+    @discardableResult
+    func importPendingLibrary(in directory: URL = .applicationSupportDirectory) throws -> Bool {
+        let packet = directory.appending(path: "Incoming.blueimport")
+        guard FileManager.default.fileExists(atPath: packet.path) else { return false }
+        guard let size = try packet.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 10_000_000 else {
+            throw BlueError.invalidValue
+        }
+        try importBackup(Data(contentsOf: packet, options: .mappedIfSafe))
+        try FileManager.default.removeItem(at: packet)
+        return true
+    }
+
     /// Add collections and notes from a version 2 export in one save. Keep local edits and alarm state.
     func importBackup(_ data: Data) throws {
         guard data.count <= 10_000_000 else { throw BlueError.invalidValue }
@@ -375,8 +395,9 @@ final class LibraryStore {
         let currentRecords = Set(state.records.map(\.id))
         let currentNotes = Set(state.notes.map(\.id))
         let collections = backup.collections.filter { !currentCollections.contains($0.id) }
-        let byID = Dictionary(uniqueKeysWithValues: collections.map { ($0.id, $0) })
-        let records = backup.records.filter { byID[$0.collectionID] != nil && !currentRecords.contains($0.id) }
+        let byID = Dictionary(uniqueKeysWithValues: (state.collections + collections).map { ($0.id, $0) })
+        let records = backup.records.filter { !currentRecords.contains($0.id) }
+        guard records.allSatisfy({ byID[$0.collectionID] != nil }) else { throw BlueError.invalidValue }
         let notes = backup.notes.filter { !currentNotes.contains($0.id) }
         for collection in collections {
             guard collection.folderID == nil else { throw BlueError.invalidValue }

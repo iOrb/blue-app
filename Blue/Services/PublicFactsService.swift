@@ -390,8 +390,51 @@ struct PublicFactsService: Sendable {
         guard let connection = AssistantConnection.configured() else { throw BlueError.assistantNotConfigured }
         let reply = try await ConnectedAssistant(connection: connection).respond(
             instructions:
-                "Search the web for the public topic supplied by the user. Give one short factual sentence in \(language.rawValue).",
+                "Search the web for the public topic supplied by the user. Return compact, cited identifying facts appropriate to the topic (e.g. director, release year, genre and duration for a film). Prefer authoritative sources. Include an encyclopedic reference if relevant. Never guess ambiguous details. Write in \(language.rawValue).",
             prompt: title)
-        return reply.sources.map { WebSource(title: $0.title, summary: String(reply.text.prefix(900)), url: $0.url) }
+        var sources = reply.sources.prefix(4).map {
+            WebSource(title: $0.title, summary: String(reply.text.prefix(1200)), url: $0.url)
+        }
+        if let index = sources.firstIndex(where: { Self.article(from: $0.url) != nil }),
+            let article = Self.article(from: sources[index].url)
+        {
+            await addThumbnail(for: article, to: &sources[index])
+        }
+        return sources
+    }
+
+    private static func article(from url: URL) -> (String, String)? {
+        guard url.scheme == "https", let host = url.host,
+            host == "en.wikipedia.org" || host == "es.wikipedia.org",
+            url.path.hasPrefix("/wiki/"), url.user == nil, url.password == nil
+        else { return nil }
+        return (host, String(url.path.dropFirst(6)))
+    }
+
+    private func addThumbnail(for article: (String, String), to source: inout WebSource) async {
+        var endpoint = URLComponents()
+        endpoint.scheme = "https"
+        endpoint.host = article.0
+        endpoint.path = "/w/api.php"
+        endpoint.queryItems = [
+            URLQueryItem(name: "action", value: "query"), URLQueryItem(name: "format", value: "json"),
+            URLQueryItem(name: "formatversion", value: "2"), URLQueryItem(name: "redirects", value: "1"),
+            URLQueryItem(name: "prop", value: "pageimages"), URLQueryItem(name: "piprop", value: "name|thumbnail"),
+            URLQueryItem(name: "pithumbsize", value: "180"), URLQueryItem(name: "titles", value: article.1),
+        ]
+        guard let url = endpoint.url else { return }
+        var request = URLRequest(url: url, timeoutInterval: 3)
+        request.setValue("Blue/1.0 (https://github.com/iOrb/blue-app)", forHTTPHeaderField: "User-Agent")
+        let session = URLSession(configuration: .ephemeral, delegate: NoAssistantRedirects(), delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        guard let (data, response) = try? await session.data(for: request), data.count < 80_000,
+            (response as? HTTPURLResponse)?.statusCode == 200,
+            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let query = json["query"] as? [String: Any], let page = (query["pages"] as? [[String: Any]])?.first,
+            let name = page["pageimage"] as? String, let thumbnail = page["thumbnail"] as? [String: Any],
+            let href = thumbnail["source"] as? String, let thumbnailURL = URL(string: href)
+        else { return }
+        source.thumbnailURL = thumbnailURL
+        source.imageCreditURL = URL(string: "https://" + article.0)?.appending(path: "wiki/File:" + name)
     }
 }

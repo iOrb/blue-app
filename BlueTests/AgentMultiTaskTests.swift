@@ -42,6 +42,45 @@ struct AgentMultiTaskTests {
         #expect(store.state.events?.first?.repeatDays == [2, 4])
         #expect(store.state.notes.first?.markdown.english == "Después")
     }
+    @Test func publicCaptureSavesTypedFactsAndCitedImageAcrossBackup() async throws {
+        let store = try LibraryStore(inMemory: true, seed: false)
+        let field = FieldDefinition(id: "director", label: .user("Director"), kind: .text)
+        let collection = try store.createCollection(title: "Films", fields: [field])
+        let alarms = AlarmService(store: store, scheduler: FakeScheduler(), notifications: FakeEventNotifications())
+        var blue = ConnectedLibraryAgent(
+            store: store, alarms: alarms, language: .english, selected: ["collection": collection])
+        let citation = WebSource(
+            title: "A Film", summary: "Directed by Alex.",
+            url: URL(string: "https://en.wikipedia.org/wiki/A_Film")!,
+            thumbnailURL: URL(string: "https://thumb.wikimedia.org/example.jpg")!,
+            imageCreditURL: URL(string: "https://commons.wikimedia.org/wiki/File:Example.jpg")!)
+        var turn = 0
+        _ = try await blue.run("Add A Film", history: []) { prompt in
+            turn += 1
+            switch turn {
+            case 1: return #"{"action":"web","kind":"record","query":"A Film"}"#
+            case 2:
+                #expect(prompt.contains("Directed by Alex."))
+                return
+                    #"{"action":"create","kind":"record","title":"A Film","query":"A Film","collectionID":"\#(collection)","properties":[{"field":"director","value":"Alex"}]}"#
+            default: return #"{"action":"answer","text":"Added."}"#
+            }
+        } search: { topic in
+            #expect(topic == "A Film")
+            return [citation]
+        }
+        let saved = try #require(store.state.records.first)
+        #expect(saved.values["director"] == .text("Alex"))
+        #expect(saved.sources?.first?.safeThumbnail == citation.thumbnailURL)
+        let snapshot = AppBackupSnapshot.capture(library: store.state, credential: { _ in nil })
+        let key = Data(repeating: 42, count: 32)
+        let encrypted = try DriveSnapshotEnvelope.seal(snapshot, keyID: "fixture", key: key)
+        #expect(try DriveSnapshotEnvelope.decode(encrypted).open(key: key).library == store.state)
+        let legacy = try JSONDecoder().decode(
+            WebSource.self, from: Data(#"{"title":"Old","summary":"","url":"https://example.com"}"#.utf8))
+        #expect(legacy.safeThumbnail == nil)
+    }
+
     @Test func canPinAndMoveExistingEntriesWithoutLosingValues() async throws {
         let store = try LibraryStore(inMemory: true, seed: false)
         let alarms = AlarmService(store: store, scheduler: FakeScheduler(), notifications: FakeEventNotifications())

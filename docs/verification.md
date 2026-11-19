@@ -370,3 +370,9 @@ Using the user's Chrome session, created External/Testing branding, the Blue iOS
 ## Physical backup-build installation — 16 November 2026, 11:22
 
 The signed package at artifacts/iphone-update/Build/Products/Debug-iphoneos/Blue.app passed strict codesign verification. Direct `xcrun devicectl device install app --device 00008110-001E2DAC2620A01E --timeout 45 ...` succeeded over Wi-Fi (installation sequence 3384). This supersedes the earlier failed preflight/update attempts. Initial remote launch failed because the remote XPC service disconnected. New drive.appdata consent and a verified real upload are still pending on the phone; installation alone does not establish that a cloud backup exists.
+
+## November 19, 2026 · Record detail and personal import
+
+Ran `scripts/check.sh` and `scripts/build.sh Release`. Simulator checks cover automatic keyboard focus after leaving live audio, property toggles, the number wheel, persistence after relaunch and settings in both languages. The capture test supplies a public search result, fills a typed field and verifies the citation survives an encrypted backup round trip. An isolated SwiftData store verified additive import, retention of existing data, stable IDs and repeat import after relaunch. Provider generation quality and physical keyboard rendering require device observation.
+
+The final compact simulator run passed 78 unit tests plus collection sort and number wheel relaunch, voice-to-keyboard, and Spanish navigation. The standard simulator passed four UI flows covering settings, voice and restaurant indicators. On the Apple silicon Mac, a release-optimized SwiftData harness toggled a single record 24 times in an isolated library with over 1,000 records and nine covers. Median save time fell from 14.94 ms to 1.10 ms, and p95 from 25.84 ms to 2.08 ms. These measurements cover the store commit on Mac.

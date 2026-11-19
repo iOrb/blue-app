@@ -213,9 +213,16 @@ struct ConnectedLibraryAgent {
         If a required detail is missing or several targets are plausible, ask one specific question about that detail.
         """
 
+    nonisolated static let capturePolicy = """
+        When creating a collection infer a small schema specific to its subject. Films benefit from director, year and genre; choose different fields for a different subject. Reuse existing fields.
+        When asked to add a named published work, product or public place, read the collection schema, then call web with kind=record and query equal to the public title in the request. Never send personal items, notes, opinions, locations of the user, or their ratings to search. Skip lookup for private or explicitly offline captures.
+        Use the returned evidence to populate compatible fields. Preserve personal ratings and flags. Put only extra verified facts in one brief sentence in body. Pass the exact web query in query on the record create/update to attach sources and any available image. If lookup fails, save the requested item with known user values and mention missing facts briefly. Never invent metadata or citations.
+        """
+
     static let instructions = """
         You are Blue, a concise personal-library agent. Answer in the language the user writes, defaulting to language.
         \(languagePolicy)
+        \(capturePolicy)
         Complete every part of a multi-part request with successive tool actions, including edits across events, notes and collections. After a successful mutation, inspect its result and continue with remaining tasks; do not repeat completed changes. Only answer when all requested tasks are handled or a specific obstacle remains.
         Output exactly one flat JSON object per turn. Put action and its arguments at the same level.
         Omit unused arguments or use null. The only kinds are record, collection, note and event. Alarms and reminders always mean calendar events, never a separate entity.
@@ -235,7 +242,7 @@ struct ConnectedLibraryAgent {
         delete: {kind,id}. Only when the user explicitly asks to delete this exact entity.
         batch: {steps:[create/update/delete,...]} for 2–4 independent library changes. Do not batch events.
         Properties are [{field:exactFieldID,value:string|null}]. Use numeric strings, true/false, option IDs, ISO8601, or comma-separated tags as appropriate. null clears a value. __favorite is the built-in favorite.
-        Collection fields are [{id?,label?,kind?,icon?,remove?,options?,tint?}]. For existing fields use exact id. Options are strings for new fields. For an existing status option use optionID with optionIcon or optionLabel to preserve saved selections. Reuse existing IDs and infer useful fields only when requested.
+        Collection fields are [{id?,label?,kind?,icon?,remove?,options?,tint?}]. For existing fields use exact id. Options are strings for new fields. For an existing status option use optionID with optionIcon or optionLabel to preserve saved selections. Reuse existing IDs. Adapt an existing schema only when requested.
         An event has exactly five editable fields: name (title), day and time (date or hour/minute), weekly repeat (weekdays), and notes (body). No custom properties, fields, icons, colors, enabled state, duration or other event attributes are allowed.
         An alarm, reminder, appointment or event always creates or edits kind=event. A saved event schedules ringing on the iPhone and a notification automatically.
         For explicit dates use ISO8601 with timezone. When changing only a time, preserve the existing calendar date.
@@ -244,7 +251,7 @@ struct ConnectedLibraryAgent {
         For clear requests execute the appropriate change directly. Ask only if the target or necessary details are genuinely uncertain. If multiple entities match, use collection or date context or ask a single short question.
         ask: {text,choices?}. Provide choices only if helpful. answer: {text}. Answer greetings and ordinary questions naturally, without calling a library tool unless needed. Never claim an edit that a tool did not perform.
         For answer or ask, always include the reply in text. If the user cancels a request, acknowledge the cancellation without changing anything.
-        web: {query}. Use only for clearly public lookup requested by the user. query must be a public topic or phrase copied from the user's message, never any private library content.
+        web: {query}. Use for public record capture as above or a requested public lookup. query must be a public topic or phrase copied from the user's message, never any private library content.
         """
 
     nonisolated static var responseFormat: [String: Any] {
@@ -288,6 +295,7 @@ struct ConnectedLibraryAgent {
     private let alarms: AlarmService
     private let l: Localizer
     private let selected: [String: UUID]
+    private var evidence: [String: [WebSource]] = [:]
     private var known: Set<UUID>
     private var library: LibraryState
 
@@ -389,7 +397,17 @@ struct ConnectedLibraryAgent {
             case .web:
                 let query = try required(call.query, max: 180)
                 guard message.localizedStandardContains(query) else { return .message("local.namePublicTopic") }
-                return try webAnswer(await search(query))
+                if call.kind == .record {
+                    let sources: [WebSource]
+                    do { sources = try await search(query) } catch {
+                        try Task.checkCancellation()
+                        calls.append(["result": ["status": "publicLookupUnavailable"]])
+                        continue
+                    }
+                    calls.append(["result": publicFacts(sources, query: query)])
+                } else {
+                    return try webAnswer(await search(query))
+                }
             }
         }
         return lastMutation ?? .message("assistant.taskUnresolved")
@@ -435,10 +453,26 @@ struct ConnectedLibraryAgent {
             return (nil, try proposeDeletion(call))
         case .web:
             let query = try required(call.query, max: 180)
-            let sources = try await PublicFactsService().lookup(title: query, language: l.language)
-            return (nil, try webAnswer(sources))
+            do {
+                let sources = try await PublicFactsService().lookup(title: query, language: l.language)
+                if call.kind == .record { return (try Self.json(publicFacts(sources, query: query)), nil) }
+                return (nil, try webAnswer(sources))
+            } catch {
+                try Task.checkCancellation()
+                if call.kind == .record { return ("publicLookupUnavailable", nil) }
+                throw error
+            }
         default: throw BlueError.unsupported
         }
+    }
+
+    private mutating func publicFacts(_ sources: [WebSource], query: String) -> [String: Any] {
+        let sources = Array(sources.prefix(4))
+        if evidence.count >= 16 { evidence.removeAll(keepingCapacity: true) }
+        evidence[query] = sources
+        return [
+            "topic": query, "facts": sources.first?.summary ?? "", "sources": sources.map { $0.url.absoluteString },
+        ]
     }
 
     private func webAnswer(_ sources: [WebSource]) throws -> AssistantResult {
@@ -775,6 +809,18 @@ struct ConnectedLibraryAgent {
                 }
                 record.values[field.id] = value
                 if field.kind == .favorite { record.favorite = value?.flag ?? false }
+            }
+            if let query = call.query, let sources = evidence[query], !sources.isEmpty {
+                var seen = Set((record.sources ?? []).map(\.url))
+                let additional = sources.filter { seen.insert($0.url).inserted }
+                // Structured values and the note already contain the facts.
+                record.sources =
+                    (record.sources ?? [])
+                    + additional.map { source in
+                        var citation = source
+                        citation.summary = ""
+                        return citation
+                    }
             }
             try LibraryStore.stageRecord(record, expectedRevision: old?.revision, in: &state)
         case .note:
