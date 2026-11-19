@@ -9,6 +9,7 @@ struct AssistantDock: View {
     @Environment(Localizer.self) private var l
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @FocusState private var focused: Bool
     @State private var dictation = DictationService()
     private var live: LiveVoiceService { assistant.liveVoice }
@@ -181,7 +182,7 @@ struct AssistantDock: View {
                         ? "dictation.listening" : searching ? "assistant.searchLibrary" : "assistant.placeholder"),
                 text: $assistant.input, axis: .vertical
             )
-            .lineLimit(1...4)
+            .font(.subheadline).lineLimit(1...4)
             .focused($focused).submitLabel(searching ? .search : .send).onSubmit(submit)
             .onKeyPress(.return) {
                 submit()
@@ -203,7 +204,6 @@ struct AssistantDock: View {
                     live.toggleMute()
                 }.accessibilityIdentifier("voiceMute")
                 QuietButton(key: "voice.exit", symbol: "xmark", action: showChat)
-                    .glassEffect(.regular.interactive(), in: Circle())
                     .accessibilityIdentifier("exitLiveVoice")
             } else {
                 QuietButton(
@@ -220,15 +220,19 @@ struct AssistantDock: View {
                     ).accessibilityIdentifier("assistantSend")
                 } else if !searching {
                     QuietButton(key: "voice.start", symbol: "waveform", action: startVoice)
-                        .glassEffect(.regular.interactive(), in: Circle())
                         .accessibilityIdentifier("startLiveVoice")
                 }
             }
         }.padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 4)
             .background {
-                if navigation.keyboardVisible { RoundedRectangle(cornerRadius: 22).fill(.ultraThinMaterial) }
+                if reduceTransparency {
+                    RoundedRectangle(cornerRadius: 25).fill(Color(uiColor: .secondarySystemBackground))
+                }
             }
-            .padding(.horizontal, 18)
+            .glassEffect(
+                reduceTransparency ? .identity : .regular, in: RoundedRectangle(cornerRadius: 25, style: .continuous)
+            )
+            .padding(.horizontal, 14)
     }
 
     private func startVoice() {
@@ -340,7 +344,7 @@ struct AssistantDock: View {
     }
     private func userBubble(_ text: String) -> some View {
         Text(SavedWebLink.attributedText(text))
-            .padding(.horizontal, 14).padding(.vertical, 10)
+            .font(.subheadline).padding(.horizontal, 12).padding(.vertical, 8)
             .foregroundStyle(.white)
             .background(Color.blue.gradient, in: RoundedRectangle(cornerRadius: 20))
             .padding(.leading, 32)
@@ -349,7 +353,7 @@ struct AssistantDock: View {
 
     private func replyBubble<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10, content: content)
-            .padding(.horizontal, 14).padding(.vertical, 10)
+            .font(.subheadline).padding(.horizontal, 12).padding(.vertical, 8)
             .background(Color.cyan.opacity(0.19), in: RoundedRectangle(cornerRadius: 20))
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
             .padding(.trailing, 24)

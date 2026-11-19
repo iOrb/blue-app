@@ -244,10 +244,16 @@
             case .audio(let bytes):
                 guard let audio else { return }
                 do {
-                    let queued = try audio.play(bytes) { [weak self] in
-                        guard let self, self.generation == id else { return }
-                        self.updatePhase()
-                    }
+                    let queued = try audio.play(
+                        bytes,
+                        levelChanged: { [weak self] in
+                            guard let self, self.generation == id, self.phase == .speaking else { return }
+                            self.level = self.audio?.playbackLevel ?? 0
+                        },
+                        drained: { [weak self] in
+                            guard let self, self.generation == id else { return }
+                            self.updatePhase()
+                        })
                     if queued { watchPlayback(id) }
                     updatePhase()
                 } catch {
@@ -348,7 +354,7 @@
             }
             guard phase != next else { return }
             phase = next
-            level = next == .speaking ? 0.6 : 0
+            level = next == .speaking ? audio?.playbackLevel ?? 0 : 0
         }
 
         private func watchCapture(_ id: UUID) {
@@ -410,8 +416,10 @@
     struct VoicePlaybackGate {
         enum Packet { case skip, gap, speech }
         private var gapFrames = 0
+        private(set) var level = 0.0
 
         mutating func classify(_ pcm: Data, followingSpeech: Bool) -> Packet {
+            level = 0
             let count = pcm.count / 2
             guard count > 0, pcm.count.isMultiple(of: 2) else { return .skip }
             let energy = pcm.withUnsafeBytes { bytes in
@@ -422,6 +430,7 @@
                 } / Double(count)
             }
             if energy > 90 * 90 {
+                level = min(1, sqrt(energy) / 8000)
                 gapFrames = 0
                 return .speech
             }
@@ -474,7 +483,9 @@
         private var inputRate = 24_000.0
         private var hasTap = false
         private var active = false
-        private var buffers = 0
+        private var levels: [Double] = []
+        var playbackLevel: Double { levels.first ?? 0 }
+        private var buffers: Int { levels.count }
         private var speechBuffers = 0
         private var gate = VoicePlaybackGate()
         private var playbackID = UUID()
@@ -567,7 +578,9 @@
             }
         }
 
-        func play(_ data: Data, drained: @escaping @MainActor () -> Void) throws -> Bool {
+        func play(
+            _ data: Data, levelChanged: @escaping @MainActor () -> Void = {}, drained: @escaping @MainActor () -> Void
+        ) throws -> Bool {
             let count = data.count / 2
             guard count > 0, count <= 72_000 else { return false }
             try recoverEngineIfNeeded()
@@ -584,13 +597,14 @@
                 }
             }
             let id = playbackID
-            buffers += 1
+            levels.append(gate.level)
             let voiced = packet == .speech
             if voiced { speechBuffers += 1 }
             player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     guard let self, self.playbackID == id else { return }
-                    self.buffers -= 1
+                    self.levels.removeFirst()
+                    levelChanged()
                     if self.buffers == 0 { self.echoTailUntil = .now.advanced(by: .milliseconds(120)) }
                     if voiced { self.speechBuffers -= 1 }
                     if !self.playing { drained() }
@@ -618,7 +632,7 @@
 
         func clearPlayback() {
             playbackID = UUID()
-            buffers = 0
+            levels.removeAll(keepingCapacity: true)
             speechBuffers = 0
             gate = VoicePlaybackGate()
             player.stop()

@@ -257,6 +257,9 @@ final class BlueUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()
         XCTAssertTrue(app.textFields["collectionTitle"].waitForExistence(timeout: 5))
+        let cover = app.buttons["collectionCover"]
+        XCTAssertGreaterThanOrEqual(cover.frame.width, app.frame.width - 2)
+        XCTAssertEqual(cover.frame.width, cover.frame.height, accuracy: 2)
         screenshot(app, "collection-cover-header")
         app.buttons["collectionBack"].tap()
         row.press(forDuration: 1)
@@ -317,18 +320,16 @@ final class BlueUITests: XCTestCase {
         screenshot(app, "cover-needs-configuration")
     }
 
-    @MainActor func testSettingsSectionsCollapseAndCalendarSwipeDelete() {
+    @MainActor func testSettingsGroupsAndCalendarSwipeDelete() {
         let app = launch()
         app.buttons["settingsButton"].tap()
-        let assistantSection = app.buttons["settingsSection-assistant"]
-        XCTAssertTrue(assistantSection.waitForExistence(timeout: 5))
-        assistantSection.tap()
-        XCTAssertTrue(app.buttons["assistantProvider"].waitForNonExistence(timeout: 5))
-        let storage = app.buttons["settingsSection-storage"]
-        XCTAssertTrue(storage.exists)
-        storage.tap()
-        XCTAssertFalse(app.buttons["backupFolder"].exists)
-        screenshot(app, "settings-collapsed")
+        XCTAssertTrue(app.buttons["assistantProvider"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["settingsSection-assistant"].exists)
+        XCTAssertFalse(app.buttons["settingsSection-assistant"].exists)
+        let storage = app.buttons["connectGoogleDrive"]
+        for _ in 0..<4 where !storage.isHittable { app.swipeUp() }
+        XCTAssertTrue(storage.isHittable)
+        screenshot(app, "settings-groups")
         app.buttons["closeSheet"].tap()
         tab(.calendar, in: app).tap()
         app.buttons["newEvent"].tap()
@@ -523,10 +524,8 @@ final class BlueUITests: XCTestCase {
     @MainActor func testGoogleDriveConnectionIsAvailableInSettings() {
         let app = launch()
         app.buttons["settingsButton"].tap()
-        let assistantSection = app.buttons["settingsSection-assistant"]
-        XCTAssertTrue(assistantSection.waitForExistence(timeout: 5))
-        assistantSection.tap()
         let connect = app.buttons["connectGoogleDrive"]
+        for _ in 0..<4 where !connect.isHittable { app.swipeUp() }
         XCTAssertTrue(connect.waitForExistence(timeout: 5))
         XCTAssertEqual(connect.label, "Connect Google Drive")
         XCTAssertFalse(app.buttons["backupFolder"].exists)
@@ -822,18 +821,13 @@ final class BlueUITests: XCTestCase {
         let first = editor.descendants(matching: .any)["open-url-0"].firstMatch
         let second = editor.descendants(matching: .any)["open-url-1"].firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 5))
-        XCTAssertEqual(first.label, "Programme")
-        XCTAssertEqual(second.label, "Trailer")
+        XCTAssertEqual(first.label, "https://example.com/film?programme=evening&screen=three#tickets")
+        XCTAssertEqual(second.label, "https://example.org/trailer")
         XCTAssertFalse(editor.descendants(matching: .any)["property-director"].exists)
         screenshot(app, "named-links-and-notes")
-        editor.buttons["addRecordDetail"].tap()
-        app.buttons.matching(NSPredicate(format: "label IN %@", ["Director", "Dirección"])).firstMatch.tap()
-        let director = editor.descendants(matching: .any)["property-director"].firstMatch
-        director.tap()
-        director.typeText("Test director")
-        app.buttons["closeSheet"].firstMatch.tap()
-        app.buttons["row-" + title].tap()
-        editor.buttons["property-url"].tap()
+        XCTAssertFalse(editor.buttons["addRecordDetail"].exists)
+        first.press(forDuration: 0.9)
+        app.buttons.matching(NSPredicate(format: "label IN %@", ["Edit links", "Editar enlaces"])).firstMatch.tap()
         let labels = app.textFields.matching(identifier: "linkName")
         let firstName = labels.firstMatch
         XCTAssertTrue(firstName.waitForExistence(timeout: 5))
@@ -851,10 +845,7 @@ final class BlueUITests: XCTestCase {
         reopened.buttons["row-" + title].tap()
         let saved = reopened.scrollViews["recordEditor"].descendants(matching: .any)["open-url-2"].firstMatch
         XCTAssertTrue(saved.waitForExistence(timeout: 5))
-        XCTAssertEqual(saved.label, "Tickets")
-        XCTAssertEqual(
-            reopened.scrollViews["recordEditor"].descendants(matching: .any)["property-director"].firstMatch.value
-                as? String, "Test director")
+        XCTAssertEqual(saved.label, "https://example.com/tickets")
         saved.tap()
         XCTAssertTrue(
             XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").wait(for: .runningForeground, timeout: 12))
@@ -888,6 +879,7 @@ final class BlueUITests: XCTestCase {
         let artwork = editor.descendants(matching: .any)["recordArtwork"].firstMatch
         let name = editor.descendants(matching: .any)["recordTitle"].firstMatch
         XCTAssertTrue(artwork.waitForExistence(timeout: 6))
+        XCTAssertGreaterThanOrEqual(artwork.frame.width, editor.frame.width - 2)
         XCTAssertLessThanOrEqual(artwork.frame.maxY, name.frame.minY)
         let favorite = editor.buttons.matching(NSPredicate(format: "label IN %@", ["Favorite", "Favorito"])).firstMatch
         let area = favorite.frame

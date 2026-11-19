@@ -31,7 +31,7 @@ struct CalendarView: View {
                 if !dynamicTypeSize.isAccessibilitySize {
                     HStack {
                         Text(monthHeading)
-                            .font(.title3.weight(.medium))
+                            .font(.headline)
                         Spacer()
                         QuietButton(key: "calendar.previous", symbol: "chevron.left") { changeMonth(-1) }
                         QuietButton(key: "calendar.next", symbol: "chevron.right") { changeMonth(1) }
@@ -89,7 +89,7 @@ struct CalendarView: View {
                     < ($1.occurrence(on: selected, calendar: calendar) ?? $1.date)
             }
         return Group {
-            Text(l.date(selected)).font(.headline).accessibilityIdentifier("calendarAgendaTitle")
+            Text(l.date(selected)).font(.subheadline.weight(.semibold)).accessibilityIdentifier("calendarAgendaTitle")
             if events.isEmpty {
                 Text(l("calendar.noEvents")).foregroundStyle(.secondary)
             }
@@ -145,7 +145,7 @@ struct CalendarView: View {
             navigation.selectedDate = date
         } label: {
             Text(date.formatted(.dateTime.day().locale(l.locale)))
-                .font(.body.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
+                .font(.subheadline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
                 .frame(width: 36, height: 36)
                 .foregroundStyle(selected ? Color(.systemBackground) : Color.primary)
                 .background { if selected { Circle().fill(Color.primary) } }

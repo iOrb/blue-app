@@ -61,3 +61,5 @@ Blue 1.0.0 (6) was uploaded on 19 November 2026. App Store Connect confirmed Tes
 Blue 1.0.0 (8) is available to Blue Internal. App Store Connect showed Testing on 19 November 2026. This build includes an empty first install, compact record markers, multiline link fields and full-length names in record details.
 
 Blue 1.0.0 (9) was uploaded for internal TestFlight on 19 November 2026. The upload receipt confirms Apple is processing the package. Personal import files are distributed separately through the private Files import. A new version upgrades existing record titles in place.
+
+Blue 1.0.0 (10) is available to Blue Internal. App Store Connect showed Testing on 19 November 2026. It includes full-width collection artwork, compact record details with complete links, static settings sections, glass text input and an audio-reactive sphere.

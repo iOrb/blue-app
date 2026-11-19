@@ -27,18 +27,18 @@ struct CollectionView: View {
             VStack(spacing: 0) {
                 header(collection)
                 List {
-                    VStack(spacing: 6) {
-                        if collection.artwork != nil {
-                            Button {
-                                navigation.collectionArtworkID = collection.id
-                            } label: {
-                                CollectionArtworkView(artwork: collection.artwork, size: 156)
-                            }.buttonStyle(BlueRowPress())
-                                .accessibilityLabel(l("artwork.title"))
-                                .accessibilityIdentifier("collectionCover")
-                                .disabled(isSelecting)
-                                .padding(.bottom, 12)
-                        }
+                    if collection.artwork != nil {
+                        Button {
+                            navigation.collectionArtworkID = collection.id
+                        } label: {
+                            CollectionArtworkView(artwork: collection.artwork, fullWidth: true)
+                        }.buttonStyle(BlueRowPress())
+                            .accessibilityLabel(l("artwork.title"))
+                            .accessibilityIdentifier("collectionCover")
+                            .disabled(isSelecting)
+                            .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear)
+                    }
+                    VStack(spacing: 4) {
                         Group {
                             if isSelecting {
                                 Text(title)
@@ -61,7 +61,7 @@ struct CollectionView: View {
                                         })
                                 ).accessibilityIdentifier("collectionTitle")
                             }
-                        }.font(.largeTitle.weight(.bold)).multilineTextAlignment(.center)
+                        }.font(.title2.bold()).multilineTextAlignment(.center)
                         Text(
                             activeRecords.count == 1
                                 ? l("collection.oneItem") : l.format("collection.itemCount", activeRecords.count)
@@ -152,7 +152,7 @@ struct CollectionView: View {
                     .accessibilityHidden(true)
                 recordListName(record)
                 Spacer(minLength: 0)
-            }.padding(.horizontal, 24).frame(minHeight: 52).contentShape(Rectangle())
+            }.padding(.horizontal, 24).frame(minHeight: 46).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -226,12 +226,12 @@ struct CollectionView: View {
                     .allowsHitTesting(false)
                     .fixedSize()
             }
-        }.padding(.horizontal, 20).padding(.vertical, 4).frame(minHeight: 52).contentShape(Rectangle())
+        }.padding(.horizontal, 20).padding(.vertical, 4).frame(minHeight: 46).contentShape(Rectangle())
     }
 
     private func recordListName(_ record: Record) -> some View {
         Text(record.listName)
-            .font(.body.weight(.medium)).lineLimit(1).truncationMode(.tail)
+            .font(.subheadline.weight(.medium)).lineLimit(1).truncationMode(.tail)
             .accessibilityLabel(record.title)
     }
 

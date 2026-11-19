@@ -88,7 +88,7 @@ private struct BlueSheet<Content: View>: View {
         .presentationDragIndicator(.hidden)
         .presentationBackgroundInteraction(.disabled)
         .presentationBackground(
-            style == .settings && !reduceTransparency ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(surface)
+            style == .settings && !reduceTransparency ? AnyShapeStyle(.thinMaterial) : AnyShapeStyle(surface)
         )
         .presentationCornerRadius(30)
         .accessibilityAction(.escape, close)
@@ -168,7 +168,7 @@ struct BlueConfirmation: View {
                 perform: cancel)
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(title).font(.title2.weight(.semibold))
+                    Text(title).font(.headline)
                     Text(l("delete.irreversible")).font(.subheadline).foregroundStyle(.secondary)
                 }
                 HStack {
@@ -266,7 +266,7 @@ struct BlueSheetHeader<Actions: View>: View {
         ZStack {
             if !title.isEmpty {
                 Text(title)
-                    .font(.title2.weight(.semibold)).lineLimit(1)
+                    .font(.headline).lineLimit(1)
                     .padding(.horizontal, 52)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("sheetTitle")
@@ -305,12 +305,13 @@ struct PlainNoteBody: View {
     @Environment(Localizer.self) private var l
     var identifier = "noteBody"
     var minimumLines = 8
+    var fullAddresses = false
     @FocusState private var focused: Bool
     private func focusBody() { focused = true }
     var body: some View {
-        ReadableLinkText(text: text, isFocused: focused, focus: focusBody) {
+        ReadableLinkText(text: text, fullAddresses: fullAddresses, isFocused: focused, focus: focusBody) {
             TextField(l("note.markdown"), text: $text, axis: .vertical)
-                .lineLimit(minimumLines...1000).font(.body).frame(maxWidth: .infinity, alignment: .topLeading)
+                .lineLimit(minimumLines...1000).font(.subheadline).frame(maxWidth: .infinity, alignment: .topLeading)
                 .focused($focused).accessibilityIdentifier(identifier)
         }
     }

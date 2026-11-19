@@ -18,9 +18,10 @@ import SwiftUI
 struct CollectionArtworkView: View {
     let artwork: CollectionArtwork?
     var symbol = "list.bullet"
-    var size: CGFloat = 44
+    var size: CGFloat = 52
+    var fullWidth = false
     var body: some View {
-        Group {
+        Rectangle().fill(.clear).aspectRatio(1, contentMode: .fit).overlay {
             if let artwork, let image = ArtworkCache.image(artwork) {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
@@ -28,8 +29,8 @@ struct CollectionArtworkView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.16))
+        .frame(width: fullWidth ? nil : size, height: fullWidth ? nil : size)
+        .clipShape(RoundedRectangle(cornerRadius: fullWidth ? 0 : size * 0.16))
         .accessibilityHidden(true)
     }
 }

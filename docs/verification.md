@@ -417,3 +417,15 @@ Ran the current library reader against the private import in temporary local sto
 The final iPhone 17 Pro run passed 87 unit tests and four UI tests in `artifacts/Tests-20261119-172603.xcresult`. The compact run passed its two UI flows and the unit suite in `artifacts/Tests-20261119-172301.xcresult`.
 
 The archived build was 1.0.0 (9), bundle ID `app.iorb.blue.ios`. The archive contained no personal import packages. Xcode reported a successful upload and package processing. The App Store Connect web session expired before tester availability could be confirmed.
+
+## Compact collections, glass controls and live voice · 19 November 2026
+
+Ran `scripts/check.sh`, `git diff --check`, `scripts/build.sh Debug`, `scripts/build-device.sh` and a Release simulator build using `xcodebuild -project Blue.xcodeproj -scheme Blue -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath .build-profile CODE_SIGNING_ALLOWED=NO build`. Localization covered 394 English and Spanish keys.
+
+The iPhone 17 Pro run in `artifacts/FinalUI-Standard-20261119-204349.xcresult` passed 87 unit tests and four UI flows. The checks cover the size and hit area of the credited image, a square edge-to-edge collection cover, stable favorite control geometry, reading a full URL with its query and fragment, editing multiple links, reopening them after relaunch, opening Safari, and switching between voice, mute, keyboard and a four-line composer. Playback gate tests verify measured speech energy and a silent gap. Voice UI tests use the explicit DEBUG fixture.
+
+Earlier checks exercised the native numeric wheel, accessibility text sizes, locale switching, the theme picker, Google Drive settings and setup highlighting. The image hit area extended below its visible crop in the first pass. Rendering into a bounded canvas corrected it. A separate square-cover check caught a four-point row inset, which was removed. Inspected simulator screenshots of artwork, URL wrapping, marker activation, Settings, the voice sphere and the glass composer. The owner's live audio session and the physical phone update require separate observation.
+
+The final iPhone 13 mini run in `artifacts/Tests-20261119-204454.xcresult` passed all three selected UI tests, including voice-to-text switching, the full-width square cover and Spanish settings. Device distribution used `scripts/install-blue.sh` and the internal-only export configuration.
+
+Xcode signed and uploaded 1.0.0 (10). The archive passed `codesign --verify --strict --deep` and contained no personal import or removal packages. App Store Connect subsequently displayed build 10 as Testing in Blue Internal. Installation on the physical iPhone was not observed.

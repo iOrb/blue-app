@@ -32,7 +32,7 @@ struct NoteEditor: View {
                                 save()
                             })
                     )
-                    .font(.title2.bold()).focused($focus, equals: .title)
+                    .font(.title3.bold()).focused($focus, equals: .title)
                     .onSubmit { focus = .body }
                     .accessibilityLabel(l("title")).accessibilityIdentifier("noteTitle")
                     ReadableLinkText(text: markdown, isFocused: focus == .body, focus: focusBody) {
@@ -45,7 +45,7 @@ struct NoteEditor: View {
                                     save()
                                 }), axis: .vertical
                         )
-                        .lineLimit(8...1000).font(.body).frame(maxWidth: .infinity, alignment: .topLeading)
+                        .lineLimit(8...1000).font(.subheadline).frame(maxWidth: .infinity, alignment: .topLeading)
                         .focused($focus, equals: .body)
                         .accessibilityLabel(l("note.markdown")).accessibilityIdentifier("noteBody")
                     }

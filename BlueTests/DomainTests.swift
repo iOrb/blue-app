@@ -209,7 +209,9 @@ struct PersistenceTests {
         let voice = Data(repeating: 8, count: 2_400)
         #expect(gate.classify(silence, followingSpeech: false) == .skip)
         #expect(gate.classify(voice, followingSpeech: false) == .speech)
+        #expect(gate.level > 0 && gate.level < 1)
         for _ in 0..<3 { #expect(gate.classify(silence, followingSpeech: true) == .gap) }
+        #expect(gate.level == 0)
         #expect(gate.classify(silence, followingSpeech: true) == .skip)
         #expect(gate.classify(voice, followingSpeech: false) == .speech)
         #expect(gate.classify(silence, followingSpeech: true) == .gap)

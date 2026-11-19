@@ -35,7 +35,6 @@ struct SettingsView: View {
     @Environment(FolderBackupService.self) private var backup
     @Environment(GoogleDriveConnection.self) private var drive
     @Environment(DriveBackupService.self) private var driveBackup
-    @State private var expandedSections: Set<String> = ["assistant", "storage", "appearance", "language"]
     @State private var exporting = false
     @State private var importing = false
     @State private var imported = false
@@ -62,7 +61,7 @@ struct SettingsView: View {
         @Bindable var l = l
         ScrollViewReader { scroll in
             List {
-                collapsible("assistant", title: "settings.assistant") {
+                settingsSection("assistant", title: "settings.assistant") {
                     HStack(spacing: 12) {
                         assistantTile("settings.provider", symbol: "network")
                         Spacer()
@@ -116,7 +115,7 @@ struct SettingsView: View {
                     Text(l("settings.assistantPrivacy")).font(.footnote).foregroundStyle(.secondary)
                         .listRowBackground(Color.clear)
                 }
-                collapsible("storage", title: "backup.title") {
+                settingsSection("storage", title: "settings.libraryData") {
                     if drive.connected {
                         LabeledContent("Google Drive", value: drive.account ?? "")
                         Button(l("drive.disconnect")) { drive.disconnect() }
@@ -133,7 +132,7 @@ struct SettingsView: View {
                         .disabled(drive.busy)
                         .accessibilityIdentifier("connectGoogleDrive")
                     }
-                    ErrorLine(key: drive.errorKey)
+                    if let key = drive.errorKey { ErrorLine(key: key) }
                     if drive.connected, !drive.hasBackupPermission {
                         Button(l("drive.enableBackup")) { drive.connect() }
                     }
@@ -157,26 +156,26 @@ struct SettingsView: View {
                         }
                         ErrorLine(key: driveBackup.errorKey)
                     }
-                    ErrorLine(key: drive.errorKey == nil ? backup.errorKey : nil)
-                }
-                collapsible("transfer", title: "settings.transfer") {
+                    if drive.errorKey == nil, let key = backup.errorKey { ErrorLine(key: key) }
                     Button {
                         importing = true
                     } label: {
                         Label(l("settings.import"), systemImage: "square.and.arrow.down")
                     }
-                    Button(l("settings.export")) {
+                    Button {
                         do {
                             document = JSONExport(data: try store.export())
                             exporting = true
                         } catch { self.error = BlueError.saveFailed.key }
+                    } label: {
+                        Label(l("settings.export"), systemImage: "square.and.arrow.up")
                     }
 
                     if imported { Text(l("settings.imported")).foregroundStyle(.secondary) }
-                    ErrorLine(key: error)
+                    if let error { ErrorLine(key: error) }
                 }
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                collapsible("appearance", title: "settings.appearance") {
+                settingsSection("appearance", title: "settings.appearance") {
                     Picker(l("settings.appearance"), selection: $appearance) {
                         ForEach(BlueAppearance.allCases) { option in
                             Image(
@@ -192,7 +191,7 @@ struct SettingsView: View {
                     .accessibilityIdentifier("appearancePicker")
                 }
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                collapsible("language", title: "settings.language") {
+                settingsSection("language", title: "settings.language") {
                     Picker(l("settings.language"), selection: $l.language) {
                         Text(verbatim: "English").tag(AppLanguage.english)
                         Text(verbatim: "Español (España)").tag(AppLanguage.spanish)
@@ -205,7 +204,8 @@ struct SettingsView: View {
                 }
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
-            .listStyle(.insetGrouped).scrollContentBackground(.hidden)
+            .listStyle(.insetGrouped).listSectionSpacing(14).scrollContentBackground(.hidden)
+            .font(.subheadline).environment(\.defaultMinListRowHeight, 44)
             .contentMargins(.bottom, 24, for: .scrollContent)
             .mask {
                 VStack(spacing: 0) {
@@ -218,7 +218,6 @@ struct SettingsView: View {
             .task(id: navigation.assistantSetupRequested) {
                 assistantHighlight = 0
                 guard navigation.assistantSetupRequested else { return }
-                expandedSections.insert("assistant")
                 do {
                     try await Task.sleep(for: .milliseconds(260))
                     withAnimation(reduceMotion ? nil : .smooth(duration: 0.32)) {
@@ -280,28 +279,14 @@ struct SettingsView: View {
             if case .failure = result { error = BlueError.saveFailed.key }
         }
     }
-    private func collapsible<Content: View>(_ id: String, title: String, @ViewBuilder content: () -> Content)
+    private func settingsSection<Content: View>(_ id: String, title: String, @ViewBuilder content: () -> Content)
         -> some View
     {
         Section {
-            if expandedSections.contains(id) { content().listRowBackground(Color.clear) }
+            content().listRowBackground(Color.clear).listRowSeparator(.hidden)
         } header: {
-            Button {
-                withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
-                    if !expandedSections.insert(id).inserted { expandedSections.remove(id) }
-                }
-            } label: {
-                HStack {
-                    Text(l(title))
-                    Spacer()
-                    Image(systemName: expandedSections.contains(id) ? "chevron.down" : "chevron.right")
-                        .font(.caption.weight(.semibold))
-                }.font(.headline).foregroundStyle(.primary)
-                    .padding(.horizontal, 14).frame(minHeight: 44).contentShape(Capsule())
-            }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: Capsule())
-                .textCase(nil)
-                .accessibilityIdentifier("settingsSection-\(id)")
-                .accessibilityValue(l(expandedSections.contains(id) ? "settings.expanded" : "settings.collapsed"))
+            Text(l(title)).font(.headline).foregroundStyle(.primary).textCase(nil)
+                .accessibilityAddTraits(.isHeader).accessibilityIdentifier("settingsSection-\(id)")
         }
     }
 

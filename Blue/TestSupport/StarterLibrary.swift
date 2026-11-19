@@ -38,7 +38,9 @@
                     collectionID: id,
                     title: "A Very Long Film Title That Continues Beyond the First Line of the Screen",
                     values: [
-                        "url": .text("Programme — https://example.com/film\nhttps://example.org/trailer"),
+                        "url": .text(
+                            "Programme — https://example.com/film?programme=evening&screen=three#tickets\nhttps://example.org/trailer"
+                        ),
                         "seen": .flag(true),
                     ]), expectedRevision: nil)
         }

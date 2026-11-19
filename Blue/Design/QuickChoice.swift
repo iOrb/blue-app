@@ -64,25 +64,85 @@ extension Collection {
     }
 }
 
+private struct IndicatorReaction {
+    var scale = 1.0
+    var tilt = 0.0
+    var ring = 1.0
+}
+
 private struct IndicatorFace: View {
     let symbol: String
     let tint: Color
     let selected: Bool
     let compact: Bool
+    let activation: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ItemGlyph(symbol: symbol)
+        let glyph = ItemGlyph(symbol: symbol)
             .symbolVariant(selected ? .fill : .none)
-            .font(.system(size: compact ? 19 : 25, weight: .semibold))
-            .foregroundStyle(selected ? tint : Color(uiColor: .secondaryLabel))
+            .font(.system(size: compact ? 19 : 26, weight: .semibold))
+            .foregroundStyle(selected ? tint : Color(uiColor: .tertiaryLabel))
             .saturation(selected ? 1 : 0)
-            .frame(width: compact ? 25 : 40, height: compact ? 26 : 40)
-            .background {
-                if !compact && selected { Circle().fill(tint.opacity(0.13)) }
+        Group {
+            if compact || reduceMotion {
+                glyph
+            } else {
+                glyph.modifier(ReactionMotion(trigger: activation, tint: tint, selected: selected))
             }
-            .frame(width: compact ? 25 : 44, height: compact ? 26 : 44)
-            .contentShape(Circle())
-            .transaction { $0.animation = nil }
+        }
+        .frame(width: compact ? 25 : 44, height: compact ? 26 : 44)
+        .contentShape(Circle())
+    }
+}
+
+private struct ReactionMotion: ViewModifier {
+    let trigger: Int
+    let tint: Color
+    let selected: Bool
+    func body(content: Content) -> some View {
+        content.keyframeAnimator(initialValue: IndicatorReaction(), trigger: trigger) { icon, frame in
+            icon.overlay {
+                if selected && frame.ring < 1 {
+                    let flash = Color(hue: 0.43 + frame.ring * 0.56, saturation: 0.76, brightness: 1)
+                    flash.opacity(min(1, (1 - frame.ring) * 2)).mask(icon)
+                }
+            }.scaleEffect(selected ? frame.scale : 1).rotationEffect(.degrees(selected ? frame.tilt : 0))
+                .background {
+                    if selected && frame.ring < 1 {
+                        Canvas { context, size in
+                            let colors: [Color] = [tint, .mint, .cyan, .pink, tint, .orange, .cyan]
+                            let reach = 8 + 15 * frame.ring
+                            for index in colors.indices {
+                                let a = Double(index) * 2 * .pi / Double(colors.count) - 1.8
+                                let radius = (1 - frame.ring) * 2.2 + 0.5
+                                let x = size.width / 2 + cos(a) * reach
+                                let y = size.height / 2 + sin(a) * reach
+                                context.fill(
+                                    Path(
+                                        ellipseIn: CGRect(
+                                            x: x - radius, y: y - radius, width: 2 * radius, height: 2 * radius)),
+                                    with: .color(colors[index].opacity(1 - frame.ring)))
+                            }
+                        }.frame(width: 52, height: 52).allowsHitTesting(false)
+                    }
+                }
+        } keyframes: { _ in
+            KeyframeTrack(\.scale) {
+                CubicKeyframe(0.78, duration: 0.07)
+                CubicKeyframe(1.32, duration: 0.14)
+                SpringKeyframe(1, duration: 0.28, spring: .snappy)
+            }
+            KeyframeTrack(\.tilt) {
+                CubicKeyframe(-15, duration: 0.14)
+                CubicKeyframe(6, duration: 0.12)
+                CubicKeyframe(0, duration: 0.23)
+            }
+            KeyframeTrack(\.ring) {
+                MoveKeyframe(0)
+                LinearKeyframe(1, duration: 0.49)
+            }
+        }
     }
 }
 
@@ -142,6 +202,7 @@ struct PropertyControl: View {
     var readOnly = false
     var save: (FieldValue?) -> Void
     @Environment(Localizer.self) private var l
+    @State private var activation = 0
     @State private var showing = false
     @FocusState private var textFocused: Bool
     private func focusText() { textFocused = true }
@@ -158,6 +219,7 @@ struct PropertyControl: View {
         if field.kind.isBoolean {
             let selected = value?.flag == true
             Button {
+                if !selected { activation += 1 }
                 save(.flag(!selected))
             } label: {
                 face(symbol: field.indicatorSymbol, selected: selected)
@@ -173,6 +235,7 @@ struct PropertyControl: View {
                 let label = l.text(displayed.label)
                 if options.count == 1 || readOnly {
                     Button {
+                        if current == nil { activation += 1 }
                         save(current != nil ? inactiveValue : .option(displayed.id))
                     } label: {
                         face(symbol: field.symbol(for: displayed), selected: current != nil)
@@ -185,6 +248,7 @@ struct PropertyControl: View {
                     Menu {
                         ForEach(options) { option in
                             Button {
+                                if current?.id != option.id { activation += 1 }
                                 save(current?.id == option.id ? inactiveValue : .option(option.id))
                             } label: {
                                 if current?.id == option.id {
@@ -239,7 +303,8 @@ struct PropertyControl: View {
                             field.indicatorColor,
                             style: StrokeStyle(lineWidth: 2, lineCap: .round)
                         ).rotationEffect(.degrees(-90))
-                    }.frame(width: 17, height: 17)
+                        if !compact { Text(l.number(number)).font(.caption2.weight(.semibold)).monospacedDigit() }
+                    }.frame(width: compact ? 17 : 31, height: compact ? 17 : 31)
                         .frame(width: compact ? 25 : 44, height: compact ? 26 : 44)
                 } else {
                     Circle().fill(.secondary).frame(width: 3, height: 3)
@@ -257,10 +322,14 @@ struct PropertyControl: View {
             HStack {
                 Text(l.text(field.label)).font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
-                IndicatorFace(symbol: symbol, tint: field.indicatorColor, selected: selected, compact: false)
+                IndicatorFace(
+                    symbol: symbol, tint: field.indicatorColor, selected: selected, compact: false,
+                    activation: activation)
             }.frame(minHeight: 44).contentShape(Rectangle())
         } else {
-            IndicatorFace(symbol: symbol, tint: field.indicatorColor, selected: selected, compact: compact)
+            IndicatorFace(
+                symbol: symbol, tint: field.indicatorColor, selected: selected, compact: compact, activation: activation
+            )
         }
     }
 

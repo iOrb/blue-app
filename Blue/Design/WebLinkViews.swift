@@ -4,18 +4,25 @@ struct WebLinkRow: View {
     let link: SavedWebLink
     var body: some View {
         Link(destination: link.url) {
-            HStack(spacing: 12) {
-                Text(link.label).font(.body).foregroundStyle(.primary).lineLimit(2)
-                Spacer(minLength: 4)
-                Image(systemName: "arrow.up.right").font(.subheadline.weight(.semibold)).accessibilityHidden(true)
-            }.frame(minHeight: 44).contentShape(Rectangle())
-        }.accessibilityLabel(link.label).accessibilityHint(link.host)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let name = link.name, !name.isEmpty, name != link.url.absoluteString {
+                        Text(verbatim: name).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    }
+                    Text(verbatim: link.url.absoluteString).font(.subheadline).multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.up.right").font(.caption).accessibilityHidden(true)
+            }.foregroundStyle(Color(uiColor: .link)).frame(minHeight: 44).contentShape(Rectangle())
+        }.accessibilityLabel(link.url.absoluteString).accessibilityHint(link.name ?? link.host)
     }
 }
 
 /// Keep a note editable as plain text while making its addresses directly actionable at rest.
 struct ReadableLinkText<Editor: View>: View {
     let text: String
+    var fullAddresses = false
     let isFocused: Bool
     let focus: () -> Void
     @ViewBuilder let editor: () -> Editor
@@ -30,18 +37,19 @@ struct ReadableLinkText<Editor: View>: View {
                 .onChange(of: isFocused) { _, active in if !active { editing = false } }
         } else {
             HStack(alignment: .top, spacing: 6) {
-                Text(SavedWebLink.attributedText(text, hits: hits, editURL: Self.editURL)).frame(
-                    maxWidth: .infinity, alignment: .leading
-                )
-                .environment(
-                    \.openURL,
-                    OpenURLAction { url in
-                        if url == Self.editURL {
-                            editing = true
-                            return .handled
-                        }
-                        return .systemAction
-                    })
+                Text(SavedWebLink.attributedText(text, hits: hits, editURL: Self.editURL, fullAddresses: fullAddresses))
+                    .frame(
+                        maxWidth: .infinity, alignment: .leading
+                    )
+                    .environment(
+                        \.openURL,
+                        OpenURLAction { url in
+                            if url == Self.editURL {
+                                editing = true
+                                return .handled
+                            }
+                            return .systemAction
+                        })
                 Button {
                     editing = true
                 } label: {
@@ -57,7 +65,9 @@ struct ReadableLinkText<Editor: View>: View {
 }
 
 extension SavedWebLink {
-    static func attributedText(_ text: String, hits: [Match]? = nil, editURL: URL? = nil) -> AttributedString {
+    static func attributedText(_ text: String, hits: [Match]? = nil, editURL: URL? = nil, fullAddresses: Bool = false)
+        -> AttributedString
+    {
         var result = AttributedString()
         var start = text.startIndex
         func appendProse(_ part: Substring) {
@@ -69,7 +79,8 @@ extension SavedWebLink {
         }
         for hit in hits ?? matches(in: text) where hit.range.lowerBound >= start {
             appendProse(text[start..<hit.range.lowerBound])
-            var label = AttributedString(hit.link.label + " ↗")
+            var label = AttributedString((fullAddresses ? hit.link.line : hit.link.label) + " ↗")
+            label.foregroundColor = Color(uiColor: .link)
             label.link = hit.link.url
             result += label
             start = hit.range.upperBound
@@ -88,24 +99,16 @@ struct NamedLinkField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button {
-                editing = true
-            } label: {
-                HStack {
-                    Text(l.text(field.label)).font(.subheadline.weight(.medium))
-                    Spacer()
-                    Image(systemName: text.isEmpty ? "plus" : "ellipsis")
-                }.foregroundStyle(.secondary).frame(minHeight: 44).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel(l("links.edit"))
-                .accessibilityIdentifier("property-\(field.id)")
             ForEach(Array(text.components(separatedBy: .newlines).enumerated()), id: \.offset) { index, line in
                 if let link = SavedWebLink.line(line) {
                     WebLinkRow(link: link).accessibilityIdentifier("open-\(field.id)-\(index)")
                 } else if !line.isEmpty {
-                    Text(SavedWebLink.attributedText(line)).font(.subheadline)
+                    Text(SavedWebLink.attributedText(line, fullAddresses: true)).font(.subheadline)
                 }
             }
         }
+        .contextMenu { Button(l("links.edit"), systemImage: "link") { editing = true } }
+        .accessibilityAction(named: l("links.edit")) { editing = true }
         .blueSheet(isPresented: $editing, title: l.text(field.label), initialHeight: 300, ownHeader: true) {
             LinkTextEditor(original: text, save: save, close: { editing = false })
         }
