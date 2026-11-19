@@ -24,7 +24,7 @@ struct ItemGlyph: View {
         if UIImage(systemName: symbol) != nil {
             Image(systemName: symbol)
         } else {
-            Text(String(symbol.prefix(4))).font(.system(size: 22))
+            Text(String(symbol.prefix(4))).lineLimit(1)
         }
     }
 }
@@ -52,33 +52,33 @@ extension FieldDefinition {
     var indicatorColor: Color { (tint ?? (kind == .favorite ? .yellow : kind == .like ? .pink : .blue)).color }
 }
 
-struct IndicatorControl: View {
-    let field: FieldDefinition
+private struct IndicatorFace: View {
+    let symbol: String
+    let tint: Color
     let selected: Bool
-    var showsLabel = false
-    var compact = false
-    var action: () -> Void
-    @Environment(Localizer.self) private var l
+    let compact: Bool
+    let tiled: Bool
+
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 9) {
-                ItemGlyph(symbol: field.indicatorSymbol)
-                    .symbolVariant(selected ? .fill : .none)
-                    .font(.system(size: compact ? 16 : 23, weight: .medium))
-                    .foregroundStyle(selected ? field.indicatorColor : Color.secondary.opacity(0.3))
-                    .saturation(selected ? 1 : 0)
-
-                    .frame(width: compact ? 34 : 44, height: 44)
-
-                if showsLabel { Text(l.text(field.label)).font(.subheadline).foregroundStyle(.primary) }
-            }.contentShape(Rectangle())
-        }.buttonStyle(PropertyPress()).frame(minWidth: compact ? 34 : 44, minHeight: 44).contentShape(Rectangle())
-            .accessibilityLabel(
-                l.text(field.label)
-            )
-            .accessibilityValue(l(selected ? "yes" : "no"))
-            .accessibilityAddTraits(selected ? .isSelected : [])
-            .help(l.text(field.label))
+        let tile = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        ItemGlyph(symbol: symbol)
+            .symbolVariant(selected ? .fill : .none)
+            .contentTransition(.identity)
+            .font(.system(size: compact ? 16 : 22, weight: .medium))
+            .foregroundStyle(selected ? tint : Color(uiColor: .secondaryLabel))
+            .saturation(selected ? 1 : 0)
+            .frame(width: compact ? 34 : 48, height: compact ? 44 : 48)
+            .background {
+                if tiled {
+                    tile.fill(selected ? tint.opacity(0.14) : Color(uiColor: .tertiarySystemFill))
+                    tile.strokeBorder(selected ? tint.opacity(0.42) : Color.primary.opacity(0.07), lineWidth: 1)
+                }
+            }
+            .contentShape(tile)
+            .transaction { transaction in
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
     }
 }
 
@@ -121,143 +121,152 @@ struct PropertyControl: View {
     var labeled = false
     var detail = false
     var compact = false
+    var readOnly = false
     var statusOption: FieldOption?
     var save: (FieldValue?) -> Void
     @Environment(Localizer.self) private var l
     @ScaledMetric(relativeTo: .caption2) private var captionSize = 9.0
     @State private var showing = false
     var body: some View {
-        Group {
-            if detail && [.tags, .text, .date, .number].contains(field.kind) {
-                Button {
-                    showing = true
-                } label: {
-                    HStack(spacing: 10) {
-                        Label(l.text(field.label), systemImage: field.kind.symbol).foregroundStyle(.secondary)
-                        Spacer(minLength: 8)
-                        Text(value == nil ? "·" : l.value(value, field: field))
-                            .multilineTextAlignment(.trailing).lineLimit(3)
-                    }.font(.subheadline).frame(minHeight: 44).contentShape(Rectangle())
-                }.buttonStyle(PropertyPress()).accessibilityIdentifier("property-\(field.id)")
-            } else if field.kind.isBoolean {
+        if field.kind.isBoolean || field.kind == .status || readOnly {
+            control
+        } else {
+            control.blueSheet(isPresented: $showing, title: l.text(field.label), initialHeight: 280) { editor }
+        }
+    }
+
+    @ViewBuilder private var control: some View {
+        if detail && [.tags, .text, .date, .number].contains(field.kind) {
+            Button {
+                showing = true
+            } label: {
+                HStack(spacing: 10) {
+                    Label(l.text(field.label), systemImage: field.kind.symbol).foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Text(value == nil ? "·" : l.value(value, field: field))
+                        .multilineTextAlignment(.trailing).lineLimit(3)
+                }.font(.subheadline).frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(PropertyPress()).accessibilityIdentifier("property-\(field.id)")
+        } else if field.kind.isBoolean {
+            let selected = value?.flag == true
+            Button {
+                save(.flag(!selected))
+            } label: {
                 VStack(spacing: 4) {
-                    IndicatorControl(field: field, selected: value?.flag == true, compact: compact) {
-                        save(.flag(!(value?.flag ?? false)))
-                    }
-                    .background(
-                        (labeled || detail) ? Color.secondary.opacity(0.09) : .clear,
-                        in: RoundedRectangle(cornerRadius: 12))
+                    IndicatorFace(
+                        symbol: field.indicatorSymbol, tint: field.indicatorColor,
+                        selected: selected, compact: compact, tiled: labeled || detail)
                     if labeled && !detail { fieldCaption(l.text(field.label)) }
                 }
-            } else if field.kind == .status {
-                HStack(alignment: .top, spacing: compact ? 1 : 7) {
-                    ForEach(
-                        field.options.filter {
-                            $0.id != field.inactiveStatus && (statusOption == nil || statusOption?.id == $0.id)
+            }.buttonStyle(PropertyPress()).accessibilityLabel(l.text(field.label))
+                .accessibilityValue(l(selected ? "yes" : "no"))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .help(l.text(field.label))
+        } else if field.kind == .status {
+            HStack(alignment: .top, spacing: compact ? 1 : 7) {
+                ForEach(
+                    field.options.filter {
+                        $0.id != field.inactiveStatus && (statusOption == nil || statusOption?.id == $0.id)
+                    }
+                ) { option in
+                    let selected = value?.text == option.id
+                    Button {
+                        save(
+                            selected
+                                ? (filter ? nil : field.inactiveStatus.map(FieldValue.option)) : .option(option.id))
+                    } label: {
+                        VStack(spacing: 4) {
+                            IndicatorFace(
+                                symbol: field.symbol(for: option), tint: field.indicatorColor,
+                                selected: selected, compact: compact, tiled: labeled || detail)
+                            if labeled && !detail { fieldCaption(l.text(option.label)) }
                         }
-                    ) { option in
-                        let selected = value?.text == option.id
-                        Button {
-                            save(
-                                selected
-                                    ? (filter ? nil : field.inactiveStatus.map(FieldValue.option)) : .option(option.id))
-                        } label: {
-                            VStack(spacing: 4) {
-                                ItemGlyph(symbol: field.symbol(for: option))
-                                    .symbolVariant(selected ? .fill : .none).font(.system(size: compact ? 16 : 23))
-                                    .foregroundStyle(selected ? field.indicatorColor : Color.secondary.opacity(0.55))
-                                    .saturation(selected ? 1 : 0)
-                                    .frame(width: compact ? 34 : 44, height: 44)
-                                    .background(
-                                        (labeled || detail) ? Color.secondary.opacity(0.09) : .clear,
-                                        in: RoundedRectangle(cornerRadius: 12))
-                                if labeled && !detail { fieldCaption(l.text(option.label)) }
-                            }
-                        }.buttonStyle(PropertyPress()).accessibilityLabel(l.text(option.label))
-                            .accessibilityValue(l(selected ? "yes" : "no"))
-                            .accessibilityIdentifier("option-\(field.id)-\(option.id)")
-                    }
+                    }.buttonStyle(PropertyPress()).accessibilityLabel(l.text(option.label))
+                        .accessibilityValue(l(selected ? "yes" : "no"))
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .accessibilityIdentifier("option-\(field.id)-\(option.id)")
                 }
-            } else {
-                Button {
-                    showing = true
-                } label: {
-                    VStack(spacing: 4) {
-                        Group {
-                            if field.kind == .number || field.kind == .rating {
-                                if let number = value?.number {
-                                    Text(l.number(number)).font(
-                                        compact ? .footnote.weight(.medium) : .title3.weight(.medium)
-                                    ).monospacedDigit()
-                                } else {
-                                    Circle().fill(Color.secondary.opacity(0.72)).frame(width: 4, height: 4)
-                                }
-                            } else if value != nil && !compact {
-                                Text(l.value(value, field: field)).font(.subheadline).lineLimit(2)
-                            } else {
-                                ItemGlyph(symbol: field.indicatorSymbol).foregroundStyle(.tertiary)
-                            }
-                        }.frame(width: labeled ? 44 : nil, height: labeled ? 44 : nil)
-                            .frame(minWidth: compact ? 34 : 44, minHeight: 44).contentShape(Rectangle())
-                            .background(
-                                (labeled || detail) ? Color.secondary.opacity(0.09) : .clear,
-                                in: RoundedRectangle(cornerRadius: 12)
-                            )
-                        if labeled && !detail { fieldCaption(l.text(field.label)) }
-                    }
-                }.buttonStyle(PropertyPress()).accessibilityLabel(l.text(field.label))
-                    .accessibilityValue(l.value(value, field: field)).accessibilityIdentifier("property-\(field.id)")
             }
-        }
-        .blueSheet(isPresented: $showing, title: l.text(field.label), initialHeight: 280) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    if field.kind == .rating || field.kind == .number {
-                        Picker(
-                            l.text(field.label),
-                            selection: Binding(get: { value?.number ?? field.minimum ?? 0 }, set: { save(.number($0)) })
-                        ) {
-                            ForEach(field.numberOptions, id: \.self) { number in Text(l.number(number)).tag(number) }
-                        }.pickerStyle(.wheel).labelsHidden().frame(height: 160).clipped()
-                            .accessibilityIdentifier("numberWheel")
-                    } else if field.kind == .date {
-                        DatePicker(
-                            l.text(field.label),
-                            selection: Binding(
-                                get: {
-                                    if case .date(let date) = value { return date }
-                                    return Date()
-                                }, set: { save(.date($0)) }), displayedComponents: .date
-                        ).datePickerStyle(.graphical)
-                    } else {
-                        TextField(
-                            l.text(field.label),
-                            text: Binding(
-                                get: { value?.text ?? "" },
-                                set: { text in
-                                    save(
-                                        text.isEmpty
-                                            ? nil
-                                            : field.kind == .tags
-                                                ? .tags(
-                                                    text.split(separator: ",").map {
-                                                        $0.trimmingCharacters(in: .whitespaces)
-                                                    }) : .text(text))
-                                }), axis: .vertical
-                        ).lineLimit(3...12)
-                    }
-                    if value != nil {
-                        Button(l("filters.clear")) {
-                            save(nil)
-                            showing = false
-                        }.frame(minHeight: 44)
-                    }
+        } else {
+            Button {
+                showing = true
+            } label: {
+                VStack(spacing: 4) {
+                    Group {
+                        if field.kind == .number || field.kind == .rating {
+                            if let number = value?.number {
+                                Text(l.number(number)).font(
+                                    compact ? .footnote.weight(.medium) : .title3.weight(.medium)
+                                ).monospacedDigit()
+                            } else {
+                                Circle().fill(Color.secondary.opacity(0.72)).frame(width: 4, height: 4)
+                            }
+                        } else if value != nil && !compact {
+                            Text(l.value(value, field: field)).font(.subheadline).lineLimit(2)
+                        } else {
+                            ItemGlyph(symbol: field.indicatorSymbol).foregroundStyle(.tertiary)
+                        }
+                    }.frame(width: (labeled || detail) ? 48 : nil, height: (labeled || detail) ? 48 : nil)
+                        .frame(minWidth: compact ? 34 : 44, minHeight: 44).contentShape(Rectangle())
+                        .background(
+                            (labeled || detail) ? Color.secondary.opacity(0.09) : .clear,
+                            in: RoundedRectangle(cornerRadius: 12)
+                        )
+                    if labeled && !detail { fieldCaption(l.text(field.label)) }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16).padding(.bottom, 12)
-                .blueSheetContentSize()
-            }.scrollDismissesKeyboard(.interactively)
+            }.buttonStyle(PropertyPress()).accessibilityLabel(l.text(field.label))
+                .accessibilityValue(l.value(value, field: field)).accessibilityIdentifier("property-\(field.id)")
         }
+    }
+
+    private var editor: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if field.kind == .rating || field.kind == .number {
+                    Picker(
+                        l.text(field.label),
+                        selection: Binding(get: { value?.number ?? field.minimum ?? 0 }, set: { save(.number($0)) })
+                    ) {
+                        ForEach(field.numberOptions, id: \.self) { number in Text(l.number(number)).tag(number) }
+                    }.pickerStyle(.wheel).labelsHidden().frame(height: 160).clipped()
+                        .accessibilityIdentifier("numberWheel")
+                } else if field.kind == .date {
+                    DatePicker(
+                        l.text(field.label),
+                        selection: Binding(
+                            get: {
+                                if case .date(let date) = value { return date }
+                                return Date()
+                            }, set: { save(.date($0)) }), displayedComponents: .date
+                    ).datePickerStyle(.graphical)
+                } else {
+                    TextField(
+                        l.text(field.label),
+                        text: Binding(
+                            get: { value?.text ?? "" },
+                            set: { text in
+                                save(
+                                    text.isEmpty
+                                        ? nil
+                                        : field.kind == .tags
+                                            ? .tags(
+                                                text.split(separator: ",").map {
+                                                    $0.trimmingCharacters(in: .whitespaces)
+                                                }) : .text(text))
+                            }), axis: .vertical
+                    ).lineLimit(3...12)
+                }
+                if value != nil {
+                    Button(l("filters.clear")) {
+                        save(nil)
+                        showing = false
+                    }.frame(minHeight: 44)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16).padding(.bottom, 12)
+            .blueSheetContentSize()
+        }.scrollDismissesKeyboard(.interactively)
     }
     private func fieldCaption(_ text: String) -> some View {
         Text(text).font(.system(size: captionSize)).foregroundStyle(.secondary)
@@ -292,7 +301,7 @@ struct RecordIndicators: View {
         ForEach(fields) { field in
             PropertyControl(
                 field: field, value: field.kind == .favorite ? .flag(record.isFavorite) : record.values[field.id],
-                labeled: labeled, compact: compact
+                labeled: labeled, compact: compact, readOnly: !interactive
             ) { value in
                 guard interactive, var fresh = store.record(record.id) else { return }
                 if field.kind == .favorite { fresh.favorite = value?.flag ?? false }

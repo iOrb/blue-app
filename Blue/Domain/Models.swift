@@ -115,6 +115,22 @@ struct WebSource: Codable, Hashable, Sendable {
         else { return nil }
         return thumbnailURL
     }
+    /// Older imports contain small Wikimedia thumbnails. Keep their original credit and file name.
+    var artworkURLs: [URL] {
+        guard let url = safeThumbnail else { return [] }
+        let file = url.lastPathComponent.lowercased()
+        guard !file.contains(".svg"), !file.hasSuffix(".gif") else { return [] }
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+            parts.path.contains("/thumb/"), let slash = parts.percentEncodedPath.lastIndex(of: "/")
+        else { return [url] }
+        let name = parts.percentEncodedPath.suffix(from: parts.percentEncodedPath.index(after: slash))
+        let digits = name.prefix(while: { $0.isNumber })
+        let suffix = name.dropFirst(digits.count)
+        guard let width = Int(digits), width < 500, suffix.hasPrefix("px-") else { return [url] }
+        parts.percentEncodedPath = String(parts.percentEncodedPath[...slash]) + "500" + suffix
+        return parts.url.map { [$0, url] } ?? [url]
+    }
+
 }
 
 struct Record: Codable, Hashable, Identifiable, Sendable {

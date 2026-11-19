@@ -53,6 +53,7 @@ struct CollectionArtworkEditor: View {
     private let atmospheres = ["dusk", "mist", "sun", "moon", "neon"]
     @State private var candidates: [CollectionArtwork] = []
     @State private var photo: PhotosPickerItem?
+    @State private var hasImageKey = false
     @State private var generating = false
     @State private var error: String?
     @State private var generation: Task<Void, Never>?
@@ -75,24 +76,36 @@ struct CollectionArtworkEditor: View {
                         Text(l("artwork.ai")).tag(2)
                     }.pickerStyle(.segmented).accessibilityIdentifier("artworkMode")
                     if mode != 2 || (artwork != nil && artwork != originalArtwork) {
-                        CollectionArtworkView(artwork: artwork, symbol: symbol, size: mode == 2 ? 124 : 160)
-                            .accessibilityIdentifier("artworkPreview")
+                        CollectionArtworkView(
+                            artwork: artwork, symbol: symbol, size: mode == 0 ? 96 : mode == 2 ? 124 : 160
+                        )
+                        .accessibilityIdentifier("artworkPreview")
                     }
                     if mode == 0 {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 8) {
+                        LazyVGrid(columns: Array(repeating: GridItem(.fixed(48)), count: 4), spacing: 8) {
                             ForEach(symbols, id: \.self) { value in
+                                let selected = symbol == value && artwork == nil
                                 Button {
                                     symbol = value
                                     artwork = nil
                                 } label: {
-                                    ItemGlyph(symbol: value).frame(maxWidth: .infinity, minHeight: 48)
+                                    let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    ItemGlyph(symbol: value)
+                                        .symbolVariant(selected ? .fill : .none)
+                                        .font(.system(size: 22, weight: .medium))
+                                        .foregroundStyle(selected ? Color.blue : Color.primary)
+                                        .frame(width: 48, height: 48)
                                         .background(
-                                            symbol == value && artwork == nil ? Color.primary.opacity(0.08) : .clear,
-                                            in: RoundedRectangle(cornerRadius: 12))
-                                }.buttonStyle(BlueRowPress()).accessibilityLabel(value)
+                                            selected ? Color.blue.opacity(0.14) : Color(uiColor: .tertiarySystemFill),
+                                            in: shape
+                                        )
+                                        .overlay { if selected { shape.strokeBorder(Color.blue.opacity(0.5)) } }
+                                        .contentShape(shape)
+                                }.buttonStyle(.plain).accessibilityLabel(value)
+                                    .accessibilityAddTraits(selected ? .isSelected : [])
                                     .accessibilityIdentifier("collectionSymbol-\(value)")
                             }
-                        }
+                        }.frame(maxWidth: .infinity)
                         TextField(
                             l("artwork.customIcon"),
                             text: Binding(
@@ -103,15 +116,17 @@ struct CollectionArtworkEditor: View {
                                 })
                         )
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .multilineTextAlignment(.center)
                         .accessibilityIdentifier("collectionSymbolInput")
                     } else if mode == 1 {
+                        let choosePhoto = l("artwork.choosePhoto")
                         PhotosPicker(selection: $photo, matching: .images, preferredItemEncoding: .automatic) {
-                            Label(l("artwork.choosePhoto"), systemImage: "photo.on.rectangle")
+                            Label(choosePhoto, systemImage: "photo.on.rectangle")
                                 .frame(maxWidth: .infinity, minHeight: 48)
                         }.buttonStyle(BlueRowPress())
                     } else {
                         coverBuilder
-                        if AssistantConnection.key(for: .openai) != nil {
+                        if hasImageKey {
                             Button(action: generate) {
                                 HStack(spacing: 8) {
                                     if generating { ProgressView() } else { Image(systemName: "sparkles") }
@@ -133,6 +148,7 @@ struct CollectionArtworkEditor: View {
             }.scrollDismissesKeyboard(.interactively)
         }
         .onAppear {
+            hasImageKey = AssistantConnection.key(for: .openai) != nil
             guard let collection = store.collection(collectionID) else { return }
             symbol = collection.symbol
             artwork = collection.artwork

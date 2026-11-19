@@ -298,7 +298,9 @@ final class LibraryStore {
         guard let index = state.collections.firstIndex(where: { $0.id == collection.id }) else {
             throw BlueError.missing
         }
+        let schemaChanged = state.collections[index].fields != collection.fields
         state.collections[index] = collection
+        guard schemaChanged else { return }
         for index in state.records.indices where state.records[index].collectionID == collection.id {
             let old = state.records[index].values
             state.records[index].values = old.filter { key, value in
@@ -376,6 +378,41 @@ final class LibraryStore {
         }
         try importBackup(Data(contentsOf: packet, options: .mappedIfSafe))
         try FileManager.default.removeItem(at: packet)
+        return true
+    }
+
+    /// Only the paired-device handoff reads this file from the app's private container.
+    /// Its exact collection snapshots and record revisions were reviewed before transfer.
+    struct ReviewedCollectionRemoval: Codable {
+        let version: Int
+        let requiredCollections: [UUID]
+        let removals: [PendingDeletion]
+    }
+
+    @discardableResult
+    func removeReviewedCollections(in directory: URL = .applicationSupportDirectory) throws -> Bool {
+        let url = directory.appending(path: "ReviewedCollections.blueremoval")
+        guard FileManager.default.fileExists(atPath: url.path) else { return false }
+        guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 10_000_000 else {
+            throw BlueError.invalidValue
+        }
+        let packet = try JSONDecoder().decode(ReviewedCollectionRemoval.self, from: Data(contentsOf: url))
+        let required = Set(packet.requiredCollections)
+        let ids = Set(packet.removals.map(\.id))
+        guard packet.version == 1, (1...100).contains(ids.count), ids.count == packet.removals.count,
+            !required.isEmpty, required.isDisjoint(with: ids),
+            packet.removals.allSatisfy({
+                $0.kind == "collection" && $0.collection?.id == $0.id && $0.recordRevisions != nil
+            })
+        else { throw BlueError.invalidValue }
+
+        try update { state in
+            guard required.isSubset(of: Set(state.collections.map(\.id))) else { throw BlueError.missing }
+            for removal in packet.removals where state.collections.contains(where: { $0.id == removal.id }) {
+                try Self.stageDeletion(removal, in: &state)
+            }
+        }
+        try FileManager.default.removeItem(at: url)
         return true
     }
 

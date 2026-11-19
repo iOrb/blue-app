@@ -14,6 +14,12 @@ struct RecordEditor: View {
     @State private var title = ""
     @State private var markdown = ""
     @State private var error: String?
+    @State private var interacted = false
+    @State private var artwork: (source: WebSource, image: CGImage)?
+    private var artworkSources: [WebSource] {
+        Array((draft?.sources ?? []).filter { !$0.artworkURLs.isEmpty }.prefix(4))
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             BlueSheetHeader(title: "", close: close) {
@@ -26,33 +32,37 @@ struct RecordEditor: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack(alignment: .center, spacing: 14) {
-                        if let source = draft?.sources?.first(where: { $0.safeThumbnail != nil }),
-                            let preview = source.safeThumbnail
-                        {
-                            Link(destination: source.imageCreditURL ?? source.url) {
-                                AsyncImage(url: preview) { image in
-                                    image.resizable().scaledToFill()
-                                } placeholder: {
-                                    Image(systemName: "photo").foregroundStyle(.tertiary)
+                    if let artwork, let credit = artwork.source.imageCreditURL {
+                        let image = artwork.image
+                        Link(destination: credit) {
+                            Image(decorative: image, scale: 1)
+                                .resizable().aspectRatio(contentMode: .fit)
+                                .frame(maxWidth: min(360, 248 * CGFloat(image.width) / CGFloat(image.height)))
+                                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                .mask {
+                                    LinearGradient(
+                                        stops: [
+                                            .init(color: .black, location: 0.0), .init(color: .black, location: 0.76),
+                                            .init(color: .black.opacity(0.8), location: 0.87),
+                                            .init(color: .clear, location: 1),
+                                        ], startPoint: .top, endPoint: .bottom)
                                 }
-                                .frame(width: 56, height: 72)
-                                .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 9))
-                                .clipShape(RoundedRectangle(cornerRadius: 9))
-                            }.accessibilityLabel(source.title)
-                        }
-                        TextField(
-                            l("title"),
-                            text: Binding(
-                                get: { title },
-                                set: {
-                                    title = $0
-                                    save()
-                                })
-                        )
-                        .font(.largeTitle.weight(.bold)).lineLimit(1...3)
-                        .accessibilityIdentifier("recordTitle")
+                        }.buttonStyle(.plain).accessibilityLabel(artwork.source.title)
+                            .accessibilityIdentifier("recordArtwork")
+                            .frame(maxWidth: .infinity)
                     }
+                    TextField(
+                        l("title"),
+                        text: Binding(
+                            get: { title },
+                            set: {
+                                title = $0
+                                save()
+                            }), axis: .vertical
+                    )
+                    .font(.largeTitle.weight(.bold)).lineLimit(1...4)
+                    .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("recordTitle")
                     if let draft, let collection = store.collection(draft.collectionID) {
                         PropertyFlow(centered: true, spacing: 10) {
                             ForEach(
@@ -96,6 +106,9 @@ struct RecordEditor: View {
                     maxWidth: 760, alignment: .leading
                 ).frame(maxWidth: .infinity).blueSheetContentSize()
             }.accessibilityIdentifier("recordEditor").scrollDismissesKeyboard(.interactively)
+                .onScrollPhaseChange { _, phase in
+                    if phase == .interacting { interacted = true }
+                }
         }.background(sheetSurface).modifier(KeyboardDismissToolbar())
             .onAppear {
                 guard draft == nil else { return }
@@ -108,6 +121,18 @@ struct RecordEditor: View {
                 markdown = draft.map { l.text($0.markdown) } ?? ""
                 initial = draft
             }
+            .task(id: artworkSources) {
+                let sources = artworkSources
+                if let artwork, sources.contains(artwork.source) { return }
+                artwork = nil
+                for source in sources {
+                    guard !Task.isCancelled else { return }
+                    if let image = await RecordArtworkLoader.shared.image(for: source), !Task.isCancelled, !interacted {
+                        artwork = (source, image)
+                        return
+                    }
+                }
+            }
             .onDisappear {
                 guard var draft, collectionID != nil, store.record(draft.id) == nil else { return }
                 draft.markdown = .user(markdown)
@@ -115,7 +140,7 @@ struct RecordEditor: View {
                 navigation.unnamedRecords[draft.collectionID] = hasContent ? draft : nil
             }
             .onChange(of: l.language) { _, _ in if let draft { markdown = l.text(draft.markdown) } }
-            .onChange(of: store.record(draft?.id ?? UUID())?.revision) { _, _ in
+            .onChange(of: draft.flatMap { store.record($0.id)?.revision }) { _, _ in
                 guard error == nil, let id = draft?.id, let fresh = store.record(id) else { return }
                 draft = fresh
                 title = fresh.title
@@ -139,13 +164,24 @@ struct RecordEditor: View {
             field: field, value: field.kind == .favorite ? .flag(record.isFavorite) : record.values[field.id],
             detail: true, statusOption: option
         ) { value in
-            if field.kind == .favorite { draft?.favorite = value?.flag ?? false }
-            if field.id != "__favorite" { draft?.values[field.id] = value }
+            guard var updated = draft else { return }
+            var nextValue = value
+            if initial?.values[field.id] == nil {
+                if field.kind.isBoolean && value?.flag == false
+                    || field.kind == .status && value?.text == field.inactiveStatus
+                {
+                    nextValue = nil
+                }
+            }
+            if field.kind == .favorite { updated.favorite = value?.flag ?? false }
+            if field.id != "__favorite" { updated.values[field.id] = nextValue }
+            draft = updated
             save()
         }
     }
 
     private func save() {
+        interacted = true
         guard var next = draft, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         next.title = title
         if markdown != l.text(next.markdown) { next.markdown = .user(markdown) }

@@ -62,14 +62,14 @@ private actor BackupCloudFixture: DriveHTTPTransport {
         let account = BackupAccountFixture()
         var first = original
         first.library.notes = [Note(title: .user("First"), markdown: .user("First content"))]
-        service.schedule(first, connection: account)
+        service.schedule(connection: account) { [first] in first }
         for _ in 0..<100 {
             if await cloud.calls > 0 { break }
             try await Task.sleep(for: .milliseconds(20))
         }
         var latest = first
         latest.library.notes[0].markdown = .user("Latest content")
-        service.schedule(latest, connection: account)
+        service.schedule(connection: account) { [latest] in latest }
         for _ in 0..<150 {
             if await cloud.uploads == 2, !service.saving { break }
             try await Task.sleep(for: .milliseconds(20))
@@ -78,7 +78,7 @@ private actor BackupCloudFixture: DriveHTTPTransport {
         #expect(service.savedAt != nil)
         #expect(await cloud.uploads == 2)
         #expect(try await service.readSnapshot(fileID: "existing", connection: account) == latest)
-        service.schedule(latest, connection: account)
+        service.schedule(connection: account) { [latest] in latest }
         try await Task.sleep(for: .milliseconds(50))
         #expect(await cloud.uploads == 2)
     }
@@ -90,7 +90,7 @@ private actor BackupCloudFixture: DriveHTTPTransport {
         let account = BackupAccountFixture()
         account.hasBackupPermission = false
         let service = DriveBackupService(client: GoogleDriveBackupClient(transport: cloud))
-        service.schedule(snapshot, connection: account)
+        service.schedule(connection: account) { [snapshot] in snapshot }
         #expect(await cloud.calls == 0)
         #expect(service.savedAt == nil)
     }

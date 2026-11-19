@@ -803,6 +803,35 @@ final class BlueUITests: XCTestCase {
         XCTAssertTrue(tab(.blue, in: app).isHittable)
     }
 
+    @MainActor func testArtworkAndFavoriteStayInPlace() {
+        let app = launch(arguments: ["--test-record-artwork"])
+        if app.frame.width < 400 { spanish(app) }
+        app.buttons["collection-template.movies"].tap()
+        app.buttons["row-Interstellar"].tap()
+        let editor = app.scrollViews["recordEditor"]
+        let artwork = editor.descendants(matching: .any)["recordArtwork"].firstMatch
+        let name = editor.descendants(matching: .any)["recordTitle"].firstMatch
+        XCTAssertTrue(artwork.waitForExistence(timeout: 6))
+        XCTAssertLessThanOrEqual(artwork.frame.maxY, name.frame.minY)
+        let favorite = editor.buttons.matching(NSPredicate(format: "label IN %@", ["Favorite", "Favorito"])).firstMatch
+        let area = favorite.frame
+        XCTAssertGreaterThanOrEqual(area.width, 44)
+        let initial = favorite.isSelected
+        favorite.tap()
+        XCTAssertEqual(favorite.isSelected, !initial)
+        XCTAssertEqual(area, favorite.frame)
+        screenshot(app, "record-credited-art-and-indicators")
+        favorite.tap()
+        XCTAssertEqual(favorite.isSelected, initial)
+        XCTAssertFalse(app.buttons["finishRecord"].exists)
+        XCTAssertEqual(area, favorite.frame)
+        app.buttons["closeSheet"].firstMatch.tap()
+        app.buttons["row-Arrival"].tap()
+        XCTAssertTrue(editor.waitForExistence(timeout: 4))
+        XCTAssertFalse(editor.descendants(matching: .any)["recordArtwork"].firstMatch.exists)
+        screenshot(app, "record-without-art")
+    }
+
     @MainActor func testRestaurantIndicatorsAndBYOKSettings() {
         let app = launch()
         app.buttons["settingsButton"].tap()

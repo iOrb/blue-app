@@ -52,3 +52,8 @@ Keep the privacy manifest, permission descriptions, app icon and encryption decl
 Build 3 contains the new mascot icon. Info.plist resolves marketing/build versions from project settings so each new archive can be distinguished by Apple. Source artwork prompt is in app-icon.md. Once the first internal build is processed and available to the account holder, install TestFlight on the iPhone, accept its invitation, and turn on Automatic Updates in Blue's TestFlight page. TestFlight does not require a local network connection to the development Mac; it requires internet access. Automatic installation is controlled by iOS and is not guaranteed to occur immediately after a push. GitHub pushes alone do not upload an app until the cloud workflow is enabled.
 
 For an owner-authorized personal import, transfer the validated library packet separately to the paired installation at Library/Application Support/Incoming.blueimport. Keep its contents outside Git, build resources and TestFlight. Verify a file transfer by reading it back. The new build merges it on its next launch or foreground activation. Files import in Settings is also available. Drive remains an optional encrypted backup destination.
+
+
+For reviewed collection cleanup, verify a separate recoverable copy first. Transfer ReviewedCollections.blueremoval only to the paired app container after verifying the incoming library. Read back both transfers and check collection and record IDs after the target build opens. The public binary contains only the reader.
+
+Blue 1.0.0 (6) was uploaded on 19 November 2026. App Store Connect confirmed Testing in Blue Internal. This release includes the revised icon controls, artwork header and reviewed collection cleanup.

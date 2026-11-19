@@ -303,6 +303,83 @@ struct PersistenceTests {
         #expect(target.generation == generation)
     }
 
+    @Test func reviewedCollectionsRequireSuccessorsAndUnchangedRevisions() throws {
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let packet = directory.appending(path: "ReviewedCollections.blueremoval")
+        let store = try LibraryStore(inMemory: true, seed: false)
+        let a = try store.createCollection(title: "Original", fields: [])
+        let b = try store.createCollection(title: "Second", fields: [])
+        let kept = Collection(title: .user("Original"), fields: [])
+        let record = Record(collectionID: b, title: "One")
+        try store.saveRecord(record, expectedRevision: nil)
+        func write(revision: Int) throws {
+            let pending = LibraryStore.ReviewedCollectionRemoval(
+                version: 1, requiredCollections: [kept.id],
+                removals: [
+                    PendingDeletion(kind: "collection", id: a, collection: store.collection(a), recordRevisions: [:]),
+                    PendingDeletion(
+                        kind: "collection", id: b, collection: store.collection(b),
+                        recordRevisions: [record.id: revision]),
+                ])
+            try JSONEncoder().encode(pending).write(to: packet)
+        }
+        try write(revision: 0)
+        #expect(throws: BlueError.missing) { try store.removeReviewedCollections(in: directory) }
+        try store.update { $0.collections.append(kept) }
+        try write(revision: 1)
+        #expect(throws: BlueError.staleRevision) { try store.removeReviewedCollections(in: directory) }
+        #expect(
+            store.collection(a) != nil && store.collection(b) != nil
+                && FileManager.default.fileExists(atPath: packet.path))
+        try write(revision: 0)
+        let data = try Data(contentsOf: packet)
+        #expect(try store.removeReviewedCollections(in: directory))
+        #expect(store.state.collections == [kept] && store.state.records.isEmpty)
+        try data.write(to: packet)
+        try store.removeReviewedCollections(in: directory)
+        #expect(!FileManager.default.fileExists(atPath: packet.path))
+    }
+
+    @Test func changingCollectionIconKeepsItemRevisionAndFavorite() throws {
+        let store = try LibraryStore(inMemory: true, seed: false)
+        let id = try store.createCollection(title: "Films", fields: [])
+        let record = Record(collectionID: id, title: "Example", favorite: true)
+        try store.saveRecord(record, expectedRevision: nil)
+        let original = try #require(store.record(record.id))
+        var collection = try #require(store.collection(id))
+        collection.symbol = "film"
+        try store.saveCollection(collection)
+        #expect(store.record(record.id) == original)
+        #expect(store.collection(id)?.symbol == "film")
+    }
+
+    @Test func recordArtRequiresUsablePixelsAndCredits() throws {
+        let original = URL(
+            string: "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fa/Test%20Art.jpg/250px-Test%20Art.jpg")!
+        var source = WebSource(title: "Source", summary: "", url: original, thumbnailURL: original)
+        #expect(source.artworkURLs.isEmpty)
+        source.imageCreditURL = URL(string: "https://commons.wikimedia.org/wiki/File:Example.jpg")
+        #expect(source.artworkURLs.map(\.lastPathComponent) == ["500px-Test Art.jpg", "250px-Test Art.jpg"])
+        source.thumbnailURL = URL(string: "https://upload.wikimedia.org/path/Icon.svg.png")
+        #expect(source.artworkURLs.isEmpty)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        func image(_ width: Int, _ height: Int) -> Data {
+            UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format)
+                .jpegData(withCompressionQuality: 0.85) { ctx in
+                    UIColor.systemTeal.setFill()
+                    ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+                }
+        }
+        #expect(RecordArtworkLoader.preview(Data([0, 1, 2])) == nil)
+        #expect(RecordArtworkLoader.preview(image(160, 240)) == nil)
+        #expect(RecordArtworkLoader.preview(image(320, 1600)) == nil)
+        let preview = try #require(RecordArtworkLoader.preview(image(640, 960)))
+        #expect(preview.width == 600 && preview.height == 900)
+    }
+
     @Test func recordEditSurvivesRelaunchAndDoesNotReseed() throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

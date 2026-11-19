@@ -17,7 +17,7 @@ final class DriveBackupService {
     private(set) var saving = false
     private(set) var errorKey: String?
     private(set) var folderID: String?
-    private var pending: AppBackupSnapshot?
+    private var pending: (@Sendable () -> AppBackupSnapshot)?
     private var needsVerification = false
     private var task: Task<Void, Never>?
     private var generation = UUID()
@@ -47,10 +47,12 @@ final class DriveBackupService {
         errorKey = nil
     }
 
-    func schedule(_ snapshot: AppBackupSnapshot, connection: any DriveBackupConnection, verify: Bool = false) {
+    func schedule(
+        connection: any DriveBackupConnection, verify: Bool = false,
+        capture: @escaping @Sendable () -> AppBackupSnapshot
+    ) {
         guard connection.connected, connection.hasBackupPermission else { return }
-        if !verify, snapshot == lastSaved, task == nil { return }
-        pending = snapshot
+        pending = capture
         needsVerification = needsVerification || verify
         guard task == nil, let account = connection.account else { return }
         let id = generation
@@ -63,11 +65,16 @@ final class DriveBackupService {
             }
             do {
                 try await Task.sleep(for: .milliseconds(650))
-                while let snapshot = pending {
+                while let capture = pending {
                     pending = nil
                     let verify = needsVerification
                     needsVerification = false
-                    if snapshot == lastSaved, !verify { continue }
+                    let previousSnapshot = lastSaved
+                    let prepared = await Task.detached(priority: .utility) { () -> AppBackupSnapshot? in
+                        let snapshot = capture()
+                        return !verify && snapshot == previousSnapshot ? nil : snapshot
+                    }.value
+                    guard let snapshot = prepared else { continue }
                     guard generation == id, connection.account == account, connection.hasBackupPermission else {
                         return
                     }
@@ -91,11 +98,11 @@ final class DriveBackupService {
                     let key: Data
                     if let backup {
                         // Resolve the key referenced by the existing file. Never replace an unreadable backup.
-                        let previous = try DriveSnapshotEnvelope.decode(
-                            await client.download(id: backup.id, token: token))
+                        let bytes = try await client.download(id: backup.id, token: token)
+                        let previous = try await Task.detached { try DriveSnapshotEnvelope.decode(bytes) }.value
                         keyID = previous.keyID
                         key = try await client.key(id: keyID, token: token, createIfMissing: false)
-                        _ = try previous.open(key: key)
+                        try await Task.detached { _ = try previous.open(key: key) }.value
                     } else {
                         keyID = try await reservedID(prefix + "key", space: "appDataFolder", token: token)
                         key = try await client.key(id: keyID, token: token, createIfMissing: true)

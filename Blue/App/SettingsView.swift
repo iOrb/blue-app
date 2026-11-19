@@ -146,8 +146,9 @@ struct SettingsView: View {
                                 .font(.footnote)
                         }
                         Button(l("drive.backupNow")) {
-                            driveBackup.schedule(
-                                AppBackupSnapshot.capture(library: store.state), connection: drive, verify: true)
+                            driveBackup.schedule(connection: drive, verify: true) { [library = store.state] in
+                                AppBackupSnapshot.capture(library: library)
+                            }
                         }.disabled(driveBackup.saving)
                         if let folderID = driveBackup.folderID,
                             let url = URL(string: "https://drive.google.com/drive/folders/" + folderID)

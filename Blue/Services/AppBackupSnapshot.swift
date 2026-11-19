@@ -9,7 +9,6 @@ struct AppBackupSnapshot: Codable, Equatable, Sendable {
     var preferences: [String: String]
     var credentials: [String: String]
 
-    @MainActor
     static func capture(
         library: LibraryState, defaults: UserDefaults = .standard,
         credential: (AssistantProvider) -> String? = { AssistantConnection.key(for: $0) }

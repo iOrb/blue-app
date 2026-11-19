@@ -99,3 +99,66 @@ enum CollectionArtworkService {
         }
     }
 }
+
+/// Presentation cache for credited public record images. Original URLs stay in the export.
+actor RecordArtworkLoader {
+    static let shared = RecordArtworkLoader()
+    private let images = NSCache<NSURL, CGImage>()
+    private let network: URLSession
+
+    init() {
+        images.totalCostLimit = 20_000_000
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.timeoutIntervalForRequest = 5
+        config.timeoutIntervalForResource = 9
+        network = URLSession(configuration: config, delegate: NoAssistantRedirects(), delegateQueue: nil)
+    }
+
+    static func preview(_ data: Data) -> CGImage? {
+        guard (1...5_000_000).contains(data.count),
+            let source = CGImageSourceCreateWithData(data as CFData, nil),
+            CGImageSourceGetStatus(source) == .statusComplete,
+            let metadata = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let width = metadata[kCGImagePropertyPixelWidth] as? Int,
+            let height = metadata[kCGImagePropertyPixelHeight] as? Int,
+            min(width, height) >= 300, max(width, height) >= 420,
+            Double(min(width, height)) / Double(max(width, height)) >= 0.42
+        else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(
+            source, 0,
+            [
+                kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 900, kCGImageSourceShouldCacheImmediately: true,
+            ] as CFDictionary)
+    }
+
+    func image(for source: WebSource) async -> CGImage? {
+        for url in source.artworkURLs {
+            guard !Task.isCancelled else { return nil }
+            if let cached = images.object(forKey: url as NSURL) { return cached }
+            var request = URLRequest(url: url)
+            request.setValue("Blue/1.0 (https://github.com/iOrb/blue-app)", forHTTPHeaderField: "User-Agent")
+            do {
+                let (file, response) = try await network.download(for: request)
+                defer { try? FileManager.default.removeItem(at: file) }
+                guard !Task.isCancelled, (response as? HTTPURLResponse)?.statusCode == 200,
+                    response.mimeType?.hasPrefix("image/") == true,
+                    let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                    size <= 5_000_000, let image = Self.preview(try Data(contentsOf: file, options: .mappedIfSafe))
+                else { continue }
+                images.setObject(image, forKey: url as NSURL, cost: image.bytesPerRow * image.height)
+                return image
+            } catch {
+                if Task.isCancelled { return nil }
+            }
+        }
+        return nil
+    }
+
+    #if DEBUG
+        func loadFixture(data: Data, for url: URL) {
+            if let image = Self.preview(data) { images.setObject(image, forKey: url as NSURL) }
+        }
+    #endif
+}

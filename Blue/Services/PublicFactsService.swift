@@ -420,7 +420,7 @@ struct PublicFactsService: Sendable {
             URLQueryItem(name: "action", value: "query"), URLQueryItem(name: "format", value: "json"),
             URLQueryItem(name: "formatversion", value: "2"), URLQueryItem(name: "redirects", value: "1"),
             URLQueryItem(name: "prop", value: "pageimages"), URLQueryItem(name: "piprop", value: "name|thumbnail"),
-            URLQueryItem(name: "pithumbsize", value: "180"), URLQueryItem(name: "titles", value: article.1),
+            URLQueryItem(name: "pithumbsize", value: "500"), URLQueryItem(name: "titles", value: article.1),
         ]
         guard let url = endpoint.url else { return }
         var request = URLRequest(url: url, timeoutInterval: 3)

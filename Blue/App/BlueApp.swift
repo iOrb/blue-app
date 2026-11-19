@@ -90,6 +90,22 @@ struct BlueApp: App {
                         collection.artwork = try CollectionArtworkService.prepare(data)
                         try testStore.saveCollection(collection)
                     }
+                    #if DEBUG
+                        if ProcessInfo.processInfo.arguments.contains("--test-record-artwork"),
+                            var record = testStore.state.records.first(where: { $0.title == "Interstellar" }),
+                            let data = UIImage(named: "CoverTheme-space")?.jpegData(compressionQuality: 0.95)
+                        {
+                            let url = URL(string: "https://upload.wikimedia.org/blue-test-fixture.jpg")!
+                            let credit = URL(string: "https://commons.wikimedia.org/wiki/File:Blue-test-fixture.jpg")!
+                            record.sources = [
+                                WebSource(
+                                    title: "Image credit", summary: "", url: credit,
+                                    thumbnailURL: url, imageCreditURL: credit)
+                            ]
+                            try testStore.saveRecord(record, expectedRevision: record.revision)
+                            Task { await RecordArtworkLoader.shared.loadFixture(data: data, for: url) }
+                        }
+                    #endif
                     store = testStore
                     return
                 }
@@ -298,12 +314,17 @@ struct BlueRoot: View {
         .toolbar(navigation.deletingRecordsIn == nil ? .visible : .hidden, for: .tabBar)
     }
     private func importPendingLibrary() {
-        do { try store.importPendingLibrary() } catch { navigation.noticeKey = "settings.importFailed" }
+        do {
+            try store.importPendingLibrary()
+            try store.removeReviewedCollections()
+        } catch { navigation.noticeKey = "settings.importFailed" }
     }
 
     private func saveDriveCopy(verify: Bool = false) {
         guard drive.connected, drive.hasBackupPermission else { return }
-        driveBackup.schedule(AppBackupSnapshot.capture(library: store.state), connection: drive, verify: verify)
+        driveBackup.schedule(connection: drive, verify: verify) { [library = store.state] in
+            AppBackupSnapshot.capture(library: library)
+        }
     }
 
     private var blueTabRole: TabRole {
