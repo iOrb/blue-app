@@ -31,7 +31,7 @@ final class LibraryStore {
     private let context: ModelContext
     private var entities: [String: BlueSchemaV1.StoredItem] = [:]
 
-    init(inMemory: Bool = false, url: URL? = nil, seed: Bool = true) throws {
+    init(inMemory: Bool = false, url: URL? = nil, seed: Bool = false) throws {
         let schema = Schema(versionedSchema: BlueSchemaV1.self)
         let config: ModelConfiguration
         if let url {
@@ -61,7 +61,7 @@ final class LibraryStore {
         }
         state.collections.sort { $0.createdAt < $1.createdAt }
         if entities["metadata:initialized"] == nil {
-            if seed { state = StarterLibrary.make() }
+            if seed && rows.isEmpty { state = StarterLibrary.make() }
             try persist(state)
         }
         if !state.folders.isEmpty {

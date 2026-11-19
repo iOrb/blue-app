@@ -388,3 +388,9 @@ An isolated SwiftData store verified the reviewed cleanup against a paired-devic
 The compact Spanish artwork test passed again in Dark Mode on the final build (`Tests-20261119-140724.xcresult`). Both the filled favorite and the lower image fade were visible against the sheet. A separate test confirms changing a collection icon preserves each record's revision and favorite.
 
 `scripts/install-blue.sh` archived and uploaded 1.0.0 (6). App Store Connect displayed Testing for Blue Internal. The paired phone last reported build 5 and iOS denied remote launch while locked. On-device installation and application of the reviewed removal still require opening the update.
+
+## Empty first launch and relaunch
+
+Installed the Release simulator app from the build 6 source on a newly created iOS 27.2 simulator. Launched it twice without test arguments and read its SwiftData database after each launch. Both times it contained initialization metadata and zero user entities. The store initializer now also defaults to an empty library for development callers. Test fixtures require explicit opt-in and an empty database.
+
+Ran `scripts/check.sh`, `scripts/build.sh Release` and `scripts/test.sh -only-testing:BlueTests`. All 83 tests passed in `Tests-20261119-144517.xcresult`, including first launch, reopening an empty store with fixtures enabled, and preserving a pre-existing collection when the initialization marker is absent.

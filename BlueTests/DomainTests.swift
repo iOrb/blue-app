@@ -386,7 +386,7 @@ struct PersistenceTests {
         let url = directory.appending(path: "test.store")
         let id: UUID
         do {
-            let store = try LibraryStore(url: url)
+            let store = try LibraryStore(url: url, seed: true)
             let record = store.state.records.first { $0.title == "Interstellar" }!
             id = record.id
             try store.setValue(recordID: id, fieldID: "rating", value: .number(10), revision: record.revision)
@@ -398,7 +398,7 @@ struct PersistenceTests {
         #expect(reopened.state.collections.count == 6)
     }
     @Test func staleEditCannotOverwriteNewValue() throws {
-        let store = try LibraryStore(inMemory: true)
+        let store = try LibraryStore(inMemory: true, seed: true)
         let record = store.state.records.first { $0.title == "Dune" }!
         try store.setValue(recordID: record.id, fieldID: "rating", value: .number(9), revision: 0)
         #expect(throws: BlueError.staleRevision) {
@@ -406,12 +406,49 @@ struct PersistenceTests {
         }
         #expect(store.record(record.id)?.values["rating"] == .number(9))
     }
+    @Test func newLibraryStartsEmptyAndReopensEmpty() throws {
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "library.store")
+        do {
+            let store = try LibraryStore(url: url)
+            #expect(store.state == LibraryState())
+        }
+        let reopened = try LibraryStore(url: url, seed: true)
+        #expect(reopened.state == LibraryState())
+    }
+
+    @Test func missingInitializationMarkerPreservesExistingCollections() throws {
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "library.store")
+        let id: UUID
+        do {
+            let store = try LibraryStore(url: url)
+            id = try store.createCollection(title: "Personal", fields: [])
+            let context = ModelContext(store.container)
+            let marker = try #require(
+                context.fetch(
+                    FetchDescriptor<BlueSchemaV1.StoredItem>(
+                        predicate: #Predicate { $0.key == "metadata:initialized" }
+                    )
+                ).first)
+            context.delete(marker)
+            try context.save()
+        }
+        let reopened = try LibraryStore(url: url, seed: true)
+        #expect(reopened.state.collections.map(\.id) == [id])
+        #expect(reopened.state.records.isEmpty)
+    }
+
     @Test func deletingAllContentDoesNotReseedOnRelaunch() throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appending(path: "test.store")
         do {
-            let store = try LibraryStore(url: url)
+            let store = try LibraryStore(url: url, seed: true)
             try store.update { $0 = LibraryState() }
         }
         let reopened = try LibraryStore(url: url)
@@ -419,7 +456,7 @@ struct PersistenceTests {
         #expect(reopened.state.folders.isEmpty)
     }
     @Test func exactNavigationRemovesOnlyConflictingFilters() throws {
-        let store = try LibraryStore(inMemory: true)
+        let store = try LibraryStore(inMemory: true, seed: true)
         let record = store.state.records.first { $0.title == "Interstellar" }!
         let navigation = NavigationState()
         navigation.queries[record.collectionID] = CollectionQuery(
@@ -432,7 +469,7 @@ struct PersistenceTests {
         #expect(navigation.queries[record.collectionID]?.filters.map(\.fieldID) == ["rating"])
     }
     @Test func exportIsVersionedAndRoundTripsTypedData() throws {
-        let store = try LibraryStore(inMemory: true)
+        let store = try LibraryStore(inMemory: true, seed: true)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let exported = try decoder.decode(LibraryState.self, from: store.export())
@@ -440,7 +477,7 @@ struct PersistenceTests {
         #expect(exported.records.map(\.values) == store.state.records.map(\.values))
     }
     @Test func readOnlyContextRejectsModelInitiatedMutation() throws {
-        let store = try LibraryStore(inMemory: true)
+        let store = try LibraryStore(inMemory: true, seed: true)
         let context = ToolContext(
             store: store, alarms: AlarmService(store: store, scheduler: FakeScheduler()), language: .english,
             previous: nil)
@@ -453,7 +490,7 @@ struct PersistenceTests {
         #expect(store.record(record.id)?.values["rating"] == .number(9))
     }
     @Test func ambiguousToolReadCannotBeEdited() throws {
-        let store = try LibraryStore(inMemory: true)
+        let store = try LibraryStore(inMemory: true, seed: true)
         let original = store.state.records.first { $0.title == "Dune" }!
         try store.saveRecord(Record(collectionID: original.collectionID, title: "Dune"), expectedRevision: nil)
         let context = ToolContext(
@@ -467,7 +504,7 @@ struct PersistenceTests {
         #expect(store.record(original.id)?.values["rating"] == .number(8))
     }
     @Test func toolsRejectSecondMutationAndCancelledRequests() throws {
-        let store = try LibraryStore(inMemory: true)
+        let store = try LibraryStore(inMemory: true, seed: true)
         let record = store.state.records.first { $0.title == "Interstellar" }!
         let context = ToolContext(
             store: store, alarms: AlarmService(store: store, scheduler: FakeScheduler()), language: .english,
@@ -482,7 +519,7 @@ struct PersistenceTests {
         #expect(throws: BlueError.cancelled) { try context.search("Dune") }
     }
     @Test func assistantRejectsInvalidCollectionFilters() async throws {
-        let store = try LibraryStore(inMemory: true)
+        let store = try LibraryStore(inMemory: true, seed: true)
         let context = ToolContext(
             store: store, alarms: AlarmService(store: store, scheduler: FakeScheduler()), language: .english,
             previous: nil)
@@ -524,7 +561,7 @@ struct PersistenceTests {
         #expect(AssistantService.errorKey(serviceFailure) == "assistant.unavailable")
     }
     @Test func cancellingAnAssistantRequestDoesNotOverwriteItsReplacement() async throws {
-        let store = try LibraryStore(inMemory: true)
+        let store = try LibraryStore(inMemory: true, seed: true)
         let alarms = AlarmService(store: store, scheduler: FakeScheduler())
         let assistant = AssistantService(testMode: true)
         assistant.input = "Find Dune"
@@ -618,7 +655,7 @@ struct PersistenceTests {
     }
 
     @Test func schemaIconsPersistAndDestructiveChangesNeedConfirmation() async throws {
-        let store = try LibraryStore(inMemory: true)
+        let store = try LibraryStore(inMemory: true, seed: true)
         let original = try #require(store.state.collections.first)
         let context = ToolContext(
             store: store, alarms: AlarmService(store: store, scheduler: FakeScheduler()), language: .english,
@@ -655,7 +692,7 @@ struct PersistenceTests {
     }
 
     @Test func favoritesDecodeOldRecordsAndPersistNewOnes() throws {
-        let store = try LibraryStore(inMemory: true)
+        let store = try LibraryStore(inMemory: true, seed: true)
         var record = try #require(store.state.records.first)
         record.favorite = true
         try store.saveRecord(record, expectedRevision: record.revision)
@@ -668,7 +705,7 @@ struct PersistenceTests {
         #expect(old.sources == nil)
     }
     @Test func legacyArchivedContentReturnsToTheLibrary() throws {
-        let store = try LibraryStore(inMemory: true)
+        let store = try LibraryStore(inMemory: true, seed: true)
         var backup = try #require(JSONSerialization.jsonObject(with: store.export()) as? [String: Any])
         for kind in ["collections", "records", "notes"] {
             var rows = try #require(backup[kind] as? [[String: Any]])
@@ -683,7 +720,7 @@ struct PersistenceTests {
     }
 
     @Test func connectedAgentReadsActualRatingAndCommitsClearEdit() async throws {
-        let store = try LibraryStore(inMemory: true)
+        let store = try LibraryStore(inMemory: true, seed: true)
         let movie = try #require(store.state.records.first { $0.title == "Interstellar" })
         var agent = ConnectedLibraryAgent(
             store: store, alarms: AlarmService(store: store), language: .spanish, selected: [:])
@@ -789,7 +826,7 @@ struct PersistenceTests {
     }
 
     @Test func propertyChangePreservesCompatibleValues() throws {
-        let store = try LibraryStore(inMemory: true)
+        let store = try LibraryStore(inMemory: true, seed: true)
         let record = store.state.records.first { $0.title == "Interstellar" }!
         var collection = store.collection(record.collectionID)!
         collection.fields.removeAll { $0.id == "rating" }

@@ -28,7 +28,7 @@ import FoundationModels
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: directory) }
             let url = directory.appending(path: "library.store")
-            let store = try LibraryStore(url: url)
+            let store = try LibraryStore(url: url, seed: true)
             let assistant = AssistantService()
             let record = store.state.records.first { $0.title == "Interstellar" }!
             var before = store.state

@@ -61,7 +61,7 @@ import Testing
         #expect(store.state.events?.isEmpty == true)
     }
     @Test func deletionIsOnlyAProposalAndNeedsAnExactRead() async throws {
-        let store = try LibraryStore(inMemory: true)
+        let store = try LibraryStore(inMemory: true, seed: true)
         let record = try #require(store.state.records.first)
         let context = context(store)
         _ = try await ReadLibraryTool(context: context).call(
