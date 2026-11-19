@@ -177,6 +177,7 @@ struct EventEditor: View {
     @State private var timeFeedback = UIImpactFeedbackGenerator(style: .light)
     @State private var openWheel: ScheduleField?
     @FocusState private var editingText: TextFieldKind?
+    private func focusNotes() { editingText = .notes }
 
     private enum ScheduleField { case date, time }
     private enum TextFieldKind { case name, notes }
@@ -219,16 +220,21 @@ struct EventEditor: View {
                         repeatPicker(draft.repeatDays)
                         Divider()
                         LabeledContent(l("note.markdown")) {
-                            TextField(
-                                l("event.notesPlaceholder"),
-                                text: Binding(
-                                    get: { self.draft?.notes ?? "" },
-                                    set: { self.draft?.notes = $0.isEmpty ? nil : $0 }),
-                                axis: .vertical
-                            )
-                            .lineLimit(1...8).multilineTextAlignment(.trailing).foregroundStyle(.primary)
-                            .focused($editingText, equals: .notes).accessibilityLabel(l("note.markdown"))
-                            .accessibilityIdentifier("eventNotes")
+                            ReadableLinkText(
+                                text: draft.notes ?? "", isFocused: editingText == .notes,
+                                focus: focusNotes
+                            ) {
+                                TextField(
+                                    l("event.notesPlaceholder"),
+                                    text: Binding(
+                                        get: { self.draft?.notes ?? "" },
+                                        set: { self.draft?.notes = $0.isEmpty ? nil : $0 }),
+                                    axis: .vertical
+                                )
+                                .lineLimit(1...8).multilineTextAlignment(.trailing).foregroundStyle(.primary)
+                                .focused($editingText, equals: .notes).accessibilityLabel(l("note.markdown"))
+                                .accessibilityIdentifier("eventNotes")
+                            }
                         }
                         .padding(.vertical, 10).frame(minHeight: 50)
                         ErrorLine(key: error).padding(.top, 4)

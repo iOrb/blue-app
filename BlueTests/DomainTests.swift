@@ -463,6 +463,79 @@ struct PersistenceTests {
         }
     }
 
+    @Test func titledLinksRetainTheirExactAddressesAndSurroundingNotes() throws {
+        let url = "https://example.org/watch?id=84#t=4"
+        let caption = try #require(SavedWebLink.line("Preview — " + url))
+        #expect(caption.label == "Preview")
+        #expect(caption.url.absoluteString == url)
+        #expect(SavedWebLink.line(caption.line) == caption)
+        let note = "My notes\nPreview — " + url + "\nMore at https://example.com/my-guide today."
+        let hits = SavedWebLink.matches(in: note)
+        #expect(hits.map(\.link.label) == ["Preview", "My guide"])
+        #expect(hits.map { String(note[$0.range]) } == ["Preview — " + url, "https://example.com/my-guide"])
+        #expect(SavedWebLink.line("javascript:alert(1)") == nil)
+        #expect(SavedWebLink.line("file:///tmp/private") == nil)
+        #expect(SavedWebLink.matches(in: "No addresses here").isEmpty)
+    }
+
+    @Test func databaseUpgradeAndImportRenameLinkTitlesIdempotently() throws {
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let path = directory.appending(path: "library.store")
+        let collection = Collection(
+            title: .user("Bookmarks"), fields: [FieldDefinition(id: "url", label: .user("Links"), kind: .text)])
+        let link = "https://example.com/a-short-guide?test=1#one"
+        let placeholder = Record(
+            collectionID: collection.id, title: "example.com · 27", markdown: .user("My note"),
+            values: ["url": .text(link)])
+        let mixed = Record(collectionID: collection.id, title: "Reading " + link)
+        let named = Record(collectionID: collection.id, title: "Named item", values: ["url": .text(link)])
+        let backup: Data
+        do {
+            let old = try LibraryStore(url: path)
+            try old.update {
+                $0.collections = [collection]
+                $0.records = [placeholder, mixed, named]
+            }
+            backup = try old.export()
+            let context = ModelContext(old.container)
+            let marker = try #require(
+                context.fetch(
+                    FetchDescriptor<BlueSchemaV1.StoredItem>(
+                        predicate: #Predicate { $0.key == "metadata:linkTitleVersion" })
+                ).first)
+            context.delete(marker)
+            try context.save()
+        }
+        let opened = try LibraryStore(url: path)
+        let restored = try LibraryStore(inMemory: true)
+        try restored.importBackup(backup)
+        try restored.importBackup(backup)
+        for store in [opened, try LibraryStore(url: path), restored] {
+            let r = try #require(store.record(placeholder.id))
+            #expect(r.title == "A short guide")
+            #expect(r.markdown == placeholder.markdown)
+            #expect(r.values == placeholder.values)
+            #expect(r.revision == 1)
+            #expect(store.record(mixed.id)?.title == "Reading")
+            #expect(store.record(mixed.id)?.values["url"] == .text(link))
+            #expect(store.record(named.id)?.title == named.title)
+        }
+        var created = Record(collectionID: collection.id, title: "https://example.com/summer-reading")
+        try restored.saveRecord(created, expectedRevision: nil)
+        #expect(restored.record(created.id)?.title == "Summer reading")
+        #expect(restored.record(created.id)?.values["url"] == .text(created.title))
+        created = Record(collectionID: collection.id, title: link)
+        try restored.saveRecord(created, expectedRevision: nil, editingName: true)
+        #expect(restored.record(created.id)?.title == link)
+        let withoutField = SavedWebLink.migratingTitle(of: mixed, fields: [])
+        #expect(withoutField.markdown == .user(link))
+        var long = named
+        long.title = String(repeating: "🍀", count: 110)
+        #expect(long.listName.count == 64 && long.title.count == 110)
+    }
+
     @Test func newLibraryStartsEmptyAndReopensEmpty() throws {
         let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

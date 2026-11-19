@@ -145,6 +145,10 @@ struct Record: Codable, Hashable, Identifiable, Sendable {
     var values: [String: FieldValue] = [:]
     var favorite: Bool?
     var sources: [WebSource]?
+    var listName: String {
+        let line = title.split(whereSeparator: \.isNewline).joined(separator: " ")
+        return line.count > 64 ? String(line.prefix(63)) + "…" : line
+    }
     var isFavorite: Bool { favorite ?? values["favorite"]?.flag ?? false }
     var revision = 0
     var updatedAt = Date()

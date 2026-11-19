@@ -12,6 +12,7 @@ struct NoteEditor: View {
     @State private var error: String?
     @FocusState private var focus: Field?
     private enum Field { case title, body }
+    private func focusBody() { focus = .body }
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -34,18 +35,20 @@ struct NoteEditor: View {
                     .font(.title2.bold()).focused($focus, equals: .title)
                     .onSubmit { focus = .body }
                     .accessibilityLabel(l("title")).accessibilityIdentifier("noteTitle")
-                    TextField(
-                        "",
-                        text: Binding(
-                            get: { markdown },
-                            set: {
-                                markdown = $0
-                                save()
-                            }), axis: .vertical
-                    )
-                    .lineLimit(8...1000).font(.body).frame(maxWidth: .infinity, alignment: .topLeading)
-                    .focused($focus, equals: .body)
-                    .accessibilityLabel(l("note.markdown")).accessibilityIdentifier("noteBody")
+                    ReadableLinkText(text: markdown, isFocused: focus == .body, focus: focusBody) {
+                        TextField(
+                            "",
+                            text: Binding(
+                                get: { markdown },
+                                set: {
+                                    markdown = $0
+                                    save()
+                                }), axis: .vertical
+                        )
+                        .lineLimit(8...1000).font(.body).frame(maxWidth: .infinity, alignment: .topLeading)
+                        .focused($focus, equals: .body)
+                        .accessibilityLabel(l("note.markdown")).accessibilityIdentifier("noteBody")
+                    }
                     ErrorLine(key: error)
                 }.padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 92).frame(
                     maxWidth: 760, alignment: .leading
@@ -154,7 +157,8 @@ struct MarkdownView: View {
         }.frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled).padding(.vertical, 8)
     }
     private func inline(_ string: String) -> Text {
-        Text(
+        if !SavedWebLink.matches(in: string).isEmpty { return Text(SavedWebLink.attributedText(string)) }
+        return Text(
             (try? AttributedString(markdown: string, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
                 ?? AttributedString(string))
     }

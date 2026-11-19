@@ -339,7 +339,7 @@ struct AssistantDock: View {
         }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24).padding(.vertical, 6)
     }
     private func userBubble(_ text: String) -> some View {
-        Text(text)
+        Text(SavedWebLink.attributedText(text))
             .padding(.horizontal, 14).padding(.vertical, 10)
             .foregroundStyle(.white)
             .background(Color.blue.gradient, in: RoundedRectangle(cornerRadius: 20))
@@ -474,7 +474,7 @@ struct AssistantDock: View {
                     assistant.selectRecord(id)
                     open(.record(id))
                 } label: {
-                    Text(record.title).font(.title3.weight(.semibold)).frame(
+                    Text(record.listName).lineLimit(1).accessibilityLabel(record.title).font(.headline).frame(
                         maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }.buttonStyle(.plain).accessibilityIdentifier("result-\(record.title)")
                 if !compact {
@@ -485,7 +485,8 @@ struct AssistantDock: View {
                     RecordIndicators(
                         record: record, collection: displayed, interactive: true,
                         includeFavorite: fields.isEmpty || fields.contains("__favorite")
-                            || collection.fields.contains { $0.kind == .favorite && fields.contains($0.id) })
+                            || collection.fields.contains { $0.kind == .favorite && fields.contains($0.id) },
+                        includeEmptyFields: !fields.isEmpty)
                     if (fields.isEmpty || fields.contains("markdown")) && !l.text(record.markdown).isEmpty {
                         MarkdownView(text: .constant(l.text(record.markdown)))
                     }
@@ -502,7 +503,10 @@ struct AssistantDock: View {
                 } label: {
                     Text(l.text(note.title)).font(.title3.weight(.semibold)).frame(minHeight: 44)
                 }.buttonStyle(.plain)
-                if !compact { Text(l.text(note.markdown)).frame(maxWidth: .infinity, alignment: .leading) }
+                if !compact {
+                    Text(SavedWebLink.attributedText(l.text(note.markdown))).frame(
+                        maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
     }

@@ -405,3 +405,15 @@ Ran `scripts/check.sh`, `scripts/build.sh Release` and `scripts/test.sh -only-te
 - No physical phone connection was used. TestFlight availability and on-device installation are separate observations.
 
 Apple accepted the signed 1.0.0 (8) archive. Its app bundle contained neither test library symbols nor personal import or removal packages. App Store Connect confirmed build 8 as Testing in Blue Internal.
+
+## Record names, named links and notes · 19 November 2026
+
+Ran `scripts/check.sh`, `git diff --check`, `scripts/build.sh Release` and `scripts/build-device.sh`. The Swift Testing suite covers an existing store upgrade, additive and repeated imports, preserving URL queries and fragments, typed names, draft names and fully encrypted snapshot round trips. Release contains only the migration and UI. Personal files stay outside the project.
+
+The simulator test `testLongTitleAndMultipleLinkField` checks the outer row height, complete detail title, named links, adding an optional field, saving a third named link and persistence after relaunch. Tapping the saved destination brought Safari to the foreground. Inspected English on the iPhone 17 Pro simulator and Spanish on the iPhone 13 mini. The standalone note test verified that a linked note can still be edited and reopened as the original plain text. Additional flows cover the rating picker, relaunch and the favorite hit area.
+
+Ran the current library reader against the private import in temporary local storage. It preserved record IDs, links, favorites and sources. A separate notes-only import remained additive and idempotent. This check used no network access to the imported URLs and no connection to the owner's phone.
+
+The final iPhone 17 Pro run passed 87 unit tests and four UI tests in `artifacts/Tests-20261119-172603.xcresult`. The compact run passed its two UI flows and the unit suite in `artifacts/Tests-20261119-172301.xcresult`.
+
+The archived build was 1.0.0 (9), bundle ID `app.iorb.blue.ios`. The archive contained no personal import packages. Xcode reported a successful upload and package processing. The App Store Connect web session expired before tester availability could be confirmed.

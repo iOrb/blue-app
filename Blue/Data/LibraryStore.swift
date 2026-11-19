@@ -46,6 +46,7 @@ final class LibraryStore {
         entities = Dictionary(uniqueKeysWithValues: rows.map { ($0.key, $0) })
         let needsEventMigration = !rows.contains { $0.key == "metadata:eventsVersion" && $0.payload == Data([3]) }
         let needsLinkMigration = !rows.contains { $0.key == "metadata:linkTextVersion" && $0.payload == Data([1]) }
+        let needsTitleMigration = !rows.contains { $0.key == "metadata:linkTitleVersion" && $0.payload == Data([1]) }
         state = LibraryState()
         let decoder = JSONDecoder()
         for row in rows {
@@ -64,13 +65,18 @@ final class LibraryStore {
         let hasLegacyFolders = !state.folders.isEmpty
         if hasLegacyFolders { state = Self.flattened(state) }
         if needsEventMigration { state = Self.eventsOnly(state) }
-        if needsLinkMigration {
+        if needsLinkMigration || needsTitleMigration {
             let collections = Dictionary(uniqueKeysWithValues: state.collections.map { ($0.id, $0) })
-            state.records = state.records.map {
-                Self.mergingLinkLines(in: $0, collection: collections[$0.collectionID])
+            state.records = state.records.map { record in
+                let collection = collections[record.collectionID]
+                let merged = needsLinkMigration ? Self.mergingLinkLines(in: record, collection: collection) : record
+                return needsTitleMigration
+                    ? SavedWebLink.migratingTitle(of: merged, fields: collection?.fields ?? []) : merged
             }
         }
-        if entities["metadata:initialized"] == nil || hasLegacyFolders || needsEventMigration || needsLinkMigration {
+        if entities["metadata:initialized"] == nil || hasLegacyFolders || needsEventMigration || needsLinkMigration
+            || needsTitleMigration
+        {
             try persist(state)
         }
     }
@@ -156,7 +162,7 @@ final class LibraryStore {
         encoder.outputFormatting = [.sortedKeys]
         var payloads = [
             "metadata:initialized": Data([1]), "metadata:eventsVersion": Data([3]),
-            "metadata:linkTextVersion": Data([1]),
+            "metadata:linkTextVersion": Data([1]), "metadata:linkTitleVersion": Data([1]),
         ]
         var retained = Set(payloads.keys)
         func encode<T: Encodable & Equatable & Identifiable>(_ values: [T], previous: [T]?, kind: String) throws
@@ -276,11 +282,15 @@ final class LibraryStore {
     func collection(_ id: UUID) -> Collection? { state.collections.first { $0.id == id } }
     func records(in id: UUID) -> [Record] { state.records.filter { $0.collectionID == id } }
 
-    func saveRecord(_ record: Record, expectedRevision: Int?) throws {
-        try update { try Self.stageRecord(record, expectedRevision: expectedRevision, in: &$0) }
+    func saveRecord(_ record: Record, expectedRevision: Int?, editingName: Bool = false) throws {
+        try update {
+            try Self.stageRecord(record, expectedRevision: expectedRevision, editingName: editingName, in: &$0)
+        }
     }
 
-    static func stageRecord(_ record: Record, expectedRevision: Int?, in state: inout LibraryState) throws {
+    static func stageRecord(
+        _ record: Record, expectedRevision: Int?, editingName: Bool = false, in state: inout LibraryState
+    ) throws {
         try Validation.title(record.title)
         guard let collection = state.collections.first(where: { $0.id == record.collectionID }) else {
             throw BlueError.missing
@@ -289,7 +299,8 @@ final class LibraryStore {
             guard let field = collection.fields.first(where: { $0.id == id }) else { throw BlueError.invalidValue }
             try Validation.field(field, value: value)
         }
-        var saved = record
+        var saved = editingName ? record : SavedWebLink.migratingTitle(of: record, fields: collection.fields)
+        saved.revision = record.revision
         saved.updatedAt = Date()
         if let index = state.records.firstIndex(where: { $0.id == record.id }) {
             guard expectedRevision == state.records[index].revision else { throw BlueError.staleRevision }
@@ -490,7 +501,11 @@ final class LibraryStore {
         }
         try update { state in
             state.collections += collections
-            state.records += records.map { Self.mergingLinkLines(in: $0, collection: byID[$0.collectionID]) }
+            state.records += records.map { record in
+                let collection = byID[record.collectionID]
+                return SavedWebLink.migratingTitle(
+                    of: Self.mergingLinkLines(in: record, collection: collection), fields: collection?.fields ?? [])
+            }
             state.notes += notes
         }
     }

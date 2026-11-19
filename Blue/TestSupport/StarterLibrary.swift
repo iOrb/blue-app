@@ -23,16 +23,23 @@
                     id: "url", label: .bilingual("Links", "Enlaces"), kind: .text, showInRow: true, icon: "link"),
                 FieldDefinition(
                     id: "seen", label: .bilingual("Watched", "Vista"), kind: .checkbox, showInRow: true, icon: "eye"),
+                FieldDefinition(id: "director", label: .bilingual("Director", "Dirección"), kind: .text),
                 FieldDefinition(id: "liked", label: .key("field.like"), kind: .like, showInRow: true),
                 FieldDefinition(id: "rating", label: .key("field.rating"), kind: .rating, showInRow: true),
             ]
             let id = try store.createCollection(title: "Screenings", fields: fields)
+            try store.saveNote(
+                Note(
+                    title: .user("Film club"),
+                    markdown: .user("Meeting on Friday.\nProgramme — https://example.com/film")), expectedRevision: nil)
+
             try store.saveRecord(
                 Record(
                     collectionID: id,
                     title: "A Very Long Film Title That Continues Beyond the First Line of the Screen",
                     values: [
-                        "url": .text("https://example.com/film\nhttps://example.org/trailer"), "seen": .flag(true),
+                        "url": .text("Programme — https://example.com/film\nhttps://example.org/trailer"),
+                        "seen": .flag(true),
                     ]), expectedRevision: nil)
         }
 

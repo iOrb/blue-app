@@ -10,6 +10,14 @@ struct DriveSnapshotTests {
         var state = LibraryState()
         state.notes = [Note(title: .user("Private fixture"), markdown: .user("Saved on the phone"))]
         state.events = [CalendarEvent(title: "Coffee", date: .now, weekdays: [2, 5])]
+        let collection = Collection(
+            title: .user("Bookmarks"), fields: [FieldDefinition(id: "url", label: .user("Links"), kind: .text)])
+        state.collections = [collection]
+        state.records = [
+            Record(
+                collectionID: collection.id, title: "Programme", markdown: .user("Keep my notes"),
+                values: ["url": .text("Programme — https://example.com/one\nTickets — https://example.com/two")])
+        ]
         let snapshot = AppBackupSnapshot(
             library: state, preferences: ["blue.language": "es"], credentials: ["openai": "example-secret"])
         let uploadedFile = try DriveSnapshotEnvelope.seal(snapshot, keyID: "accountKeyID", key: key)

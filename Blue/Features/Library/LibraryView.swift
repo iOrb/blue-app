@@ -99,7 +99,7 @@ struct LibraryView: View {
 
     private func noteLabel(_ note: Note) -> some View {
         HStack {
-            Text(l.text(note.title)).font(.title3.weight(.medium))
+            Text(l.text(note.title)).font(.headline).lineLimit(1)
             Spacer()
             if note.pinned == true { Image(systemName: "pin.fill").foregroundStyle(.secondary) }
         }.padding(.horizontal, 24).frame(minHeight: 54).contentShape(Rectangle())
@@ -242,7 +242,7 @@ private struct CollectionLibraryLabel: View {
     var body: some View {
         HStack(spacing: 14) {
             CollectionArtworkView(artwork: collection.artwork, symbol: collection.symbol)
-            Text(l.text(collection.title)).font(.title3.weight(.medium))
+            Text(l.text(collection.title)).font(.headline).lineLimit(1)
             Spacer()
             if collection.pinned == true { Image(systemName: "pin.fill").font(.caption) }
             Text("\(count)").font(.subheadline).foregroundStyle(.tertiary)

@@ -150,7 +150,7 @@ struct CollectionView: View {
                     .font(.title3.weight(.medium))
                     .foregroundStyle(selected ? Color.blue : Color.secondary)
                     .accessibilityHidden(true)
-                Text(record.title).font(.body.weight(.medium))
+                recordListName(record)
                 Spacer(minLength: 0)
             }.padding(.horizontal, 24).frame(minHeight: 52).contentShape(Rectangle())
         }
@@ -219,9 +219,7 @@ struct CollectionView: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
             : AnyLayout(HStackLayout(spacing: 6))
         return layout {
-            Text(record.title).font(.body.weight(.medium))
-                .lineLimit(3).minimumScaleFactor(0.9).multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
+            recordListName(record)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if showIndicators {
                 RecordIndicators(record: record, collection: collection, interactive: false, compact: true)
@@ -229,6 +227,12 @@ struct CollectionView: View {
                     .fixedSize()
             }
         }.padding(.horizontal, 20).padding(.vertical, 4).frame(minHeight: 52).contentShape(Rectangle())
+    }
+
+    private func recordListName(_ record: Record) -> some View {
+        Text(record.listName)
+            .font(.body.weight(.medium)).lineLimit(1).truncationMode(.tail)
+            .accessibilityLabel(record.title)
     }
 
     private func recordRow(_ record: Record, collection: Collection) -> some View {

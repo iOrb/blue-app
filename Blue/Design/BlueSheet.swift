@@ -305,9 +305,13 @@ struct PlainNoteBody: View {
     @Environment(Localizer.self) private var l
     var identifier = "noteBody"
     var minimumLines = 8
+    @FocusState private var focused: Bool
+    private func focusBody() { focused = true }
     var body: some View {
-        TextField(l("note.markdown"), text: $text, axis: .vertical)
-            .lineLimit(minimumLines...1000).font(.body).frame(maxWidth: .infinity, alignment: .topLeading)
-            .accessibilityIdentifier(identifier)
+        ReadableLinkText(text: text, isFocused: focused, focus: focusBody) {
+            TextField(l("note.markdown"), text: $text, axis: .vertical)
+                .lineLimit(minimumLines...1000).font(.body).frame(maxWidth: .infinity, alignment: .topLeading)
+                .focused($focused).accessibilityIdentifier(identifier)
+        }
     }
 }

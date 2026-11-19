@@ -15,6 +15,7 @@ struct RecordEditor: View {
     @State private var markdown = ""
     @State private var error: String?
     @State private var interacted = false
+    @State private var addedFields: Set<String> = []
     @State private var artwork: (source: WebSource, image: CGImage)?
     private var artworkSources: [WebSource] {
         Array((draft?.sources ?? []).filter { !$0.artworkURLs.isEmpty }.prefix(4))
@@ -60,28 +61,21 @@ struct RecordEditor: View {
                                 save()
                             }), axis: .vertical
                     )
-                    .font(.title2.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.center)
+                    .font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("recordTitle")
                     if let draft, let collection = store.collection(draft.collectionID) {
                         let markers = collection.quickFields().filter { $0.kind != .rating }
                         HStack(spacing: 4) {
                             ForEach(markers) { field in property(field, record: draft) }
-                        }.frame(maxWidth: .infinity)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
                         let fields = collection.fields.filter { field in !markers.contains { $0.id == field.id } }
                         let visible = fields.filter {
-                            draft.values[$0.id] != nil || $0.isLinkText || $0.kind == .rating || $0.kind.isBoolean
-                                || $0.kind == .status
+                            draft.values[$0.id] != nil || $0.kind == .rating || addedFields.contains($0.id)
+                                || $0.isLinkText
                         }
                         let other = fields.filter { field in !visible.contains { $0.id == field.id } }
-                        VStack(alignment: .leading, spacing: 5) {
-                            ForEach(visible) { field in property(field, record: draft, asField: true) }
-                            if !other.isEmpty {
-                                DisclosureGroup(l("record.moreFields")) {
-                                    ForEach(other) { field in property(field, record: draft, asField: true) }
-                                }.font(.subheadline)
-                            }
-                        }
                         PlainNoteBody(
                             text: Binding(
                                 get: { markdown },
@@ -89,12 +83,25 @@ struct RecordEditor: View {
                                     markdown = $0
                                     save()
                                 }), identifier: "recordBody", minimumLines: 2)
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(visible) { field in property(field, record: draft, asField: true) }
+                            if !other.isEmpty {
+                                Menu {
+                                    ForEach(other) { field in
+                                        Button(l.text(field.label)) { addedFields.insert(field.id) }
+                                    }
+                                } label: {
+                                    Label(l("record.addDetail"), systemImage: "plus.circle").font(.subheadline)
+                                        .frame(minHeight: 44)
+                                }.accessibilityIdentifier("addRecordDetail")
+                            }
+                        }
                         if let sources = draft.sources, !sources.isEmpty {
                             DisclosureGroup(l("record.sources")) {
                                 VStack(alignment: .leading, spacing: 12) {
                                     ForEach(sources, id: \.url) { source in
                                         VStack(alignment: .leading, spacing: 4) {
-                                            Link(source.title, destination: source.url).font(.subheadline)
+                                            WebLinkRow(link: SavedWebLink(url: source.url, name: source.title))
                                             if !source.summary.isEmpty {
                                                 Text(source.summary).font(.footnote).foregroundStyle(.secondary)
                                             }
@@ -137,6 +144,14 @@ struct RecordEditor: View {
                 }
             }
             .onDisappear {
+                if let draft, let stored = store.record(draft.id), draft.revision == stored.revision,
+                    let collection = store.collection(draft.collectionID),
+                    SavedWebLink.migratingTitle(of: stored, fields: collection.fields) != stored
+                {
+                    do { try store.saveRecord(stored, expectedRevision: stored.revision) } catch {
+                        navigation.noticeKey = (error as? BlueError ?? .saveFailed).key
+                    }
+                }
                 guard var draft, collectionID != nil, store.record(draft.id) == nil else { return }
                 draft.markdown = .user(markdown)
                 let hasContent = !markdown.isEmpty || !draft.values.isEmpty || draft.isFavorite
@@ -189,7 +204,8 @@ struct RecordEditor: View {
         next.title = title
         if markdown != l.text(next.markdown) { next.markdown = .user(markdown) }
         do {
-            try store.saveRecord(next, expectedRevision: store.record(next.id) == nil ? nil : next.revision)
+            try store.saveRecord(
+                next, expectedRevision: store.record(next.id) == nil ? nil : next.revision, editingName: true)
             draft = store.record(next.id)
             if collectionID != nil { navigation.unnamedRecords.removeValue(forKey: next.collectionID) }
             error = nil

@@ -73,14 +73,14 @@ private struct IndicatorFace: View {
     var body: some View {
         ItemGlyph(symbol: symbol)
             .symbolVariant(selected ? .fill : .none)
-            .font(.system(size: compact ? 15 : 19, weight: .semibold))
+            .font(.system(size: compact ? 19 : 25, weight: .semibold))
             .foregroundStyle(selected ? tint : Color(uiColor: .secondaryLabel))
             .saturation(selected ? 1 : 0)
-            .frame(width: compact ? 20 : 34, height: compact ? 22 : 34)
+            .frame(width: compact ? 25 : 40, height: compact ? 26 : 40)
             .background {
                 if !compact && selected { Circle().fill(tint.opacity(0.13)) }
             }
-            .frame(width: compact ? 20 : 44, height: compact ? 22 : 44)
+            .frame(width: compact ? 25 : 44, height: compact ? 26 : 44)
             .contentShape(Circle())
             .transaction { $0.animation = nil }
     }
@@ -143,9 +143,11 @@ struct PropertyControl: View {
     var save: (FieldValue?) -> Void
     @Environment(Localizer.self) private var l
     @State private var showing = false
+    @FocusState private var textFocused: Bool
+    private func focusText() { textFocused = true }
 
     var body: some View {
-        if field.kind.isBoolean || field.kind == .status || readOnly {
+        if field.kind.isBoolean || field.kind == .status || readOnly || (asField && field.kind == .text) {
             control
         } else {
             control.blueSheet(isPresented: $showing, title: l.text(field.label), initialHeight: 280) { editor }
@@ -199,20 +201,23 @@ struct PropertyControl: View {
                         current.map { l.text($0.label) } ?? l("value.empty"))
                 }
             }
+        } else if asField && field.isLinkText {
+            NamedLinkField(field: field, text: value?.text ?? "", save: save)
         } else if asField && field.kind == .text {
             VStack(alignment: .leading, spacing: 3) {
                 Text(l.text(field.label)).font(.caption).foregroundStyle(.secondary)
-                TextField(
-                    field.isLinkText ? "https://…" : "",
-                    text: Binding(
-                        get: { value?.text ?? "" },
-                        set: { save($0.isEmpty ? nil : .text($0)) }), axis: .vertical
-                )
-                .font(.body).lineLimit(1...8).textFieldStyle(.plain)
-                .textInputAutocapitalization(field.isLinkText ? .never : .sentences)
-                .autocorrectionDisabled(field.isLinkText)
-                .accessibilityLabel(l.text(field.label))
-                .accessibilityIdentifier("property-\(field.id)")
+                ReadableLinkText(text: value?.text ?? "", isFocused: textFocused, focus: focusText) {
+                    TextField(
+                        "",
+                        text: Binding(
+                            get: { value?.text ?? "" },
+                            set: { save($0.isEmpty ? nil : .text($0)) }), axis: .vertical
+                    )
+                    .font(.body).lineLimit(1...8).textFieldStyle(.plain)
+                    .focused($textFocused)
+                    .accessibilityLabel(l.text(field.label))
+                    .accessibilityIdentifier("property-\(field.id)")
+                }
             }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         } else {
             Button {
@@ -234,11 +239,11 @@ struct PropertyControl: View {
                             field.indicatorColor,
                             style: StrokeStyle(lineWidth: 2, lineCap: .round)
                         ).rotationEffect(.degrees(-90))
-                    }.frame(width: 13, height: 13)
-                        .frame(width: compact ? 20 : 44, height: compact ? 22 : 44)
+                    }.frame(width: 17, height: 17)
+                        .frame(width: compact ? 25 : 44, height: compact ? 26 : 44)
                 } else {
                     Circle().fill(.secondary).frame(width: 3, height: 3)
-                        .frame(width: compact ? 20 : 44, height: compact ? 22 : 44)
+                        .frame(width: compact ? 25 : 44, height: compact ? 26 : 44)
                 }
             }.buttonStyle(PropertyPress()).accessibilityLabel(l.text(field.label))
                 .accessibilityValue(l.value(value, field: field)).accessibilityIdentifier("property-\(field.id)")
@@ -315,6 +320,7 @@ struct RecordIndicators: View {
     let collection: Collection
     var interactive = false
     var includeFavorite = true
+    var includeEmptyFields = false
     var compact = false
     @Environment(LibraryStore.self) private var store
     @Environment(NavigationState.self) private var navigation
@@ -328,6 +334,8 @@ struct RecordIndicators: View {
                 ForEach(
                     collection.fields.filter { field in
                         (field.kind != .favorite || includeFavorite) && !markers.contains(where: { $0.id == field.id })
+                            && (includeEmptyFields || record.values[field.id] != nil || field.kind == .rating
+                                || field.kind.isBoolean)
                     }
                 ) { field in property(field, asField: true) }
             }

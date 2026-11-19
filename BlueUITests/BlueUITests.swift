@@ -813,27 +813,70 @@ final class BlueUITests: XCTestCase {
         XCTAssertTrue(
             app.staticTexts.matching(NSPredicate(format: "label IN %@", ["1 item", "1 elemento"])).firstMatch.exists)
         XCTAssertFalse(app.descendants(matching: .any)["property-url"].firstMatch.exists)
-        screenshot(app, "three-markers-long-title")
+        XCTAssertLessThanOrEqual(row.frame.height, 62)
+        screenshot(app, "single-line-record-title")
         row.tap()
         let editor = app.scrollViews["recordEditor"]
-        let links = editor.descendants(matching: .any)["property-url"].firstMatch
-        XCTAssertTrue(links.waitForExistence(timeout: 5))
-        XCTAssertEqual(links.value as? String, "https://example.com/film\nhttps://example.org/trailer")
-        screenshot(app, "record-multiple-links")
-        app.buttons["closeSheet"].firstMatch.tap()
-        app.buttons["newRecord"].tap()
         let name = editor.descendants(matching: .any)["recordTitle"].firstMatch
-        name.tap()
-        name.typeText("New screening")
-        links.tap()
-        links.typeText("https://example.com/one\nhttps://example.org/two")
+        XCTAssertEqual(name.value as? String, title)
+        let first = editor.descendants(matching: .any)["open-url-0"].firstMatch
+        let second = editor.descendants(matching: .any)["open-url-1"].firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertEqual(first.label, "Programme")
+        XCTAssertEqual(second.label, "Trailer")
+        XCTAssertFalse(editor.descendants(matching: .any)["property-director"].exists)
+        screenshot(app, "named-links-and-notes")
+        editor.buttons["addRecordDetail"].tap()
+        app.buttons.matching(NSPredicate(format: "label IN %@", ["Director", "Dirección"])).firstMatch.tap()
+        let director = editor.descendants(matching: .any)["property-director"].firstMatch
+        director.tap()
+        director.typeText("Test director")
+        app.buttons["closeSheet"].firstMatch.tap()
+        app.buttons["row-" + title].tap()
+        editor.buttons["property-url"].tap()
+        let labels = app.textFields.matching(identifier: "linkName")
+        let firstName = labels.firstMatch
+        XCTAssertTrue(firstName.waitForExistence(timeout: 5))
+        app.buttons["addLink"].tap()
+        let newName = labels.element(boundBy: 2)
+        newName.tap()
+        newName.typeText("Tickets")
+        let address = app.descendants(matching: .any).matching(identifier: "linkAddress").element(boundBy: 2)
+        address.tap()
+        address.typeText("https://example.com/tickets")
+        app.buttons["saveLinks"].tap()
         app.terminate()
         let reopened = launch(reset: false)
         reopened.buttons["collection-Screenings"].tap()
-        reopened.buttons["row-New screening"].tap()
-        let saved = reopened.scrollViews["recordEditor"].descendants(matching: .any)["property-url"].firstMatch
+        reopened.buttons["row-" + title].tap()
+        let saved = reopened.scrollViews["recordEditor"].descendants(matching: .any)["open-url-2"].firstMatch
         XCTAssertTrue(saved.waitForExistence(timeout: 5))
-        XCTAssertEqual(saved.value as? String, "https://example.com/one\nhttps://example.org/two")
+        XCTAssertEqual(saved.label, "Tickets")
+        XCTAssertEqual(
+            reopened.scrollViews["recordEditor"].descendants(matching: .any)["property-director"].firstMatch.value
+                as? String, "Test director")
+        saved.tap()
+        XCTAssertTrue(
+            XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").wait(for: .runningForeground, timeout: 12))
+    }
+
+    @MainActor func testNoteLinkCanBeOpenedAndItsOriginalTextEdited() {
+        let app = launch(arguments: ["--test-record-links"])
+        tab(.notes, in: app).tap()
+        app.buttons["note-Film club"].tap()
+        let edit = app.buttons["editLinkedText"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        screenshot(app, "note-with-named-links")
+        edit.tap()
+        let body = app.descendants(matching: .any)["noteBody"].firstMatch
+        XCTAssertTrue(body.waitForExistence(timeout: 5))
+        XCTAssertEqual(body.value as? String, "Meeting on Friday.\nProgramme — https://example.com/film")
+        body.typeText("Club ")
+        app.buttons["noteBack"].tap()
+        app.buttons["note-Film club"].tap()
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        edit.tap()
+        XCTAssertTrue((body.value as? String)?.contains("Club ") == true)
     }
 
     @MainActor func testArtworkAndFavoriteStayInPlace() {
