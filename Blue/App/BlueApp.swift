@@ -62,7 +62,7 @@ struct BlueApp: App {
                     let base = URL.applicationSupportDirectory.appending(
                         path: "BlueUITests", directoryHint: .isDirectory)
                     try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
-                    let testStore = try LibraryStore(url: base.appending(path: "library.store"), seed: true)
+                    let testStore = try StarterLibrary.store(at: base.appending(path: "library.store"))
                     if ProcessInfo.processInfo.arguments.contains("--stress-data"),
                         testStore.state.records.count < 10_000,
                         let id = testStore.state.collections.first?.id
@@ -75,6 +75,9 @@ struct BlueApp: App {
                                         values: ["rating": .number(Double(index % 11)), "status": .option("watched")]))
                             }
                         }
+                    }
+                    if ProcessInfo.processInfo.arguments.contains("--test-record-links") {
+                        try StarterLibrary.addLinkExample(to: testStore)
                     }
                     if ProcessInfo.processInfo.arguments.contains("--test-collection-cover"),
                         !testStore.state.collections.contains(where: { $0.title.english == "Cover preview" })

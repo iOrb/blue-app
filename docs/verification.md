@@ -394,3 +394,14 @@ The compact Spanish artwork test passed again in Dark Mode on the final build (`
 Installed the Release simulator app from the build 6 source on a newly created iOS 27.2 simulator. Launched it twice without test arguments and read its SwiftData database after each launch. Both times it contained initialization metadata and zero user entities. The store initializer now also defaults to an empty library for development callers. Test fixtures require explicit opt-in and an empty database.
 
 Ran `scripts/check.sh`, `scripts/build.sh Release` and `scripts/test.sh -only-testing:BlueTests`. All 83 tests passed in `Tests-20261119-144517.xcresult`, including first launch, reopening an empty store with fixtures enabled, and preserving a pre-existing collection when the initialization marker is absent.
+
+## Empty installs, compact movie rows and link editing · 19 November 2026
+
+- Ran `scripts/check.sh`, `git diff --check`, `scripts/build.sh Release` and `scripts/build-device.sh`.
+- Ran `scripts/test.sh -only-testing:BlueTests -only-testing:BlueUITests/BlueUITests/testArtworkAndFavoriteStayInPlace -only-testing:BlueUITests/BlueUITests/testCollectionSortIconsNumberWheelAndRelaunch -only-testing:BlueUITests/BlueUITests/testLongTitleAndMultipleLinkField` on the iPhone 17 Pro simulator. All 85 unit tests and three UI tests passed. The link test enters multiple addresses, terminates the app and verifies their saved value after relaunch.
+- Ran the link and long-title UI test in Spanish on the iPhone 13 mini simulator. Inspected the screenshots of the row, detail and credited artwork. A separate compact run verified that the entire long name is visible in the final detail layout.
+- Installed the Release app in a new simulator and read its initialized SwiftData store. Normal startup and a relaunch with the debug fixture arguments both contained zero library objects. Release did not create a UI-test database. The release simulator binary has no StarterLibrary symbol.
+- Verified that legacy URL-only notes merge once on open and import. Mixed prose and language-specific notes retain their original content. The marker selection test covers text, tags, numbers, ratings and flags. No personal library content is included in the app or repository.
+- No physical phone connection was used. TestFlight availability and on-device installation are separate observations.
+
+Apple accepted the signed 1.0.0 (8) archive. Its app bundle contained neither test library symbols nor personal import or removal packages. App Store Connect confirmed build 8 as Testing in Blue Internal.

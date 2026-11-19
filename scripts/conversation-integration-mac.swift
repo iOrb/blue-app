@@ -22,7 +22,7 @@ import FoundationModels
     @MainActor static func main() async {
         do {
             guard SystemLanguageModel.default.isAvailable else { throw BlueError.modelUnavailable }
-            let store = try LibraryStore(inMemory: true, seed: true)
+            let store = try StarterLibrary.store()
             let assistant = AssistantService()
             let movie = store.state.records.first { $0.title == "Interstellar" }!
             assistant.selectRecord(movie.id)

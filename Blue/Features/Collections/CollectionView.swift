@@ -1,21 +1,5 @@
 import SwiftUI
 
-struct RecordRow: View {
-    let record: Record
-    let collection: Collection
-    var directActions = false
-    var showsFavoriteIndicator = true
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(record.title).font(.body.weight(.medium)).frame(
-                maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            if showsFavoriteIndicator {
-                RecordIndicators(record: record, collection: collection, interactive: directActions)
-            }
-        }.contentShape(Rectangle())
-    }
-}
-
 struct CollectionView: View {
     let collectionID: UUID
     @Environment(LibraryStore.self) private var store
@@ -78,7 +62,10 @@ struct CollectionView: View {
                                 ).accessibilityIdentifier("collectionTitle")
                             }
                         }.font(.largeTitle.weight(.bold)).multilineTextAlignment(.center)
-                        Text(l.format("collection.itemCount", activeRecords.count)).font(
+                        Text(
+                            activeRecords.count == 1
+                                ? l("collection.oneItem") : l.format("collection.itemCount", activeRecords.count)
+                        ).font(
                             .subheadline.weight(.medium)
                         ).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity).padding(.vertical, 8).blueListRow()
@@ -233,11 +220,13 @@ struct CollectionView: View {
             : AnyLayout(HStackLayout(spacing: 6))
         return layout {
             Text(record.title).font(.body.weight(.medium))
+                .lineLimit(3).minimumScaleFactor(0.9).multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if showIndicators {
                 RecordIndicators(record: record, collection: collection, interactive: false, compact: true)
                     .allowsHitTesting(false)
-                    .frame(width: typeSize.isAccessibilitySize ? nil : 128)
+                    .fixedSize()
             }
         }.padding(.horizontal, 20).padding(.vertical, 4).frame(minHeight: 52).contentShape(Rectangle())
     }
@@ -278,7 +267,7 @@ struct CollectionView: View {
                             field: field,
                             value: field.kind.isBoolean
                                 ? existing?.flag.map(FieldValue.flag) : existing.map { .option($0.text) },
-                            filter: true, labeled: true
+                            filter: true
                         ) { value in
                             var updated = query
                             updated.filters.removeAll { $0.fieldID == field.id }

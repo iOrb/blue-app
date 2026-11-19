@@ -31,7 +31,7 @@ final class LibraryStore {
     private let context: ModelContext
     private var entities: [String: BlueSchemaV1.StoredItem] = [:]
 
-    init(inMemory: Bool = false, url: URL? = nil, seed: Bool = false) throws {
+    init(inMemory: Bool = false, url: URL? = nil) throws {
         let schema = Schema(versionedSchema: BlueSchemaV1.self)
         let config: ModelConfiguration
         if let url {
@@ -45,6 +45,7 @@ final class LibraryStore {
         let rows = try context.fetch(FetchDescriptor<BlueSchemaV1.StoredItem>())
         entities = Dictionary(uniqueKeysWithValues: rows.map { ($0.key, $0) })
         let needsEventMigration = !rows.contains { $0.key == "metadata:eventsVersion" && $0.payload == Data([3]) }
+        let needsLinkMigration = !rows.contains { $0.key == "metadata:linkTextVersion" && $0.payload == Data([1]) }
         state = LibraryState()
         let decoder = JSONDecoder()
         for row in rows {
@@ -60,18 +61,45 @@ final class LibraryStore {
             }
         }
         state.collections.sort { $0.createdAt < $1.createdAt }
-        if entities["metadata:initialized"] == nil {
-            if seed && rows.isEmpty { state = StarterLibrary.make() }
+        let hasLegacyFolders = !state.folders.isEmpty
+        if hasLegacyFolders { state = Self.flattened(state) }
+        if needsEventMigration { state = Self.eventsOnly(state) }
+        if needsLinkMigration {
+            let collections = Dictionary(uniqueKeysWithValues: state.collections.map { ($0.id, $0) })
+            state.records = state.records.map {
+                Self.mergingLinkLines(in: $0, collection: collections[$0.collectionID])
+            }
+        }
+        if entities["metadata:initialized"] == nil || hasLegacyFolders || needsEventMigration || needsLinkMigration {
             try persist(state)
         }
-        if !state.folders.isEmpty {
-            state = Self.flattened(state)
-            try persist(state)
-        }
-        if needsEventMigration {
-            state = Self.eventsOnly(state)
-            try persist(state)
-        }
+    }
+
+    /// Earlier imports put the first address in a text field and the rest in an otherwise empty note.
+    static func mergingLinkLines(in record: Record, collection: Collection?) -> Record {
+        guard record.markdown.key == nil, record.markdown.english == record.markdown.spanish,
+            !record.markdown.english.isEmpty,
+            let candidates = collection?.fields.filter({ $0.isLinkText }), candidates.count == 1,
+            let field = candidates.first, case .text(let existing) = record.values[field.id],
+            !existing.isEmpty
+        else { return record }
+        let lines = (existing + "\n" + record.markdown.english).split(whereSeparator: \.isNewline).map(String.init)
+        guard !lines.isEmpty,
+            lines.allSatisfy({ line in
+                guard !line.contains(where: { $0.isWhitespace }), let url = URLComponents(string: line),
+                    let host = url.host, !host.isEmpty
+                else { return false }
+                return ["http", "https"].contains(url.scheme?.lowercased() ?? "")
+            })
+        else { return record }
+        var seen = Set<String>()
+        let text = lines.filter { seen.insert($0).inserted }.joined(separator: "\n")
+        guard text.count <= 10_000 else { return record }
+        var updated = record
+        updated.values[field.id] = .text(text)
+        updated.markdown = .user("")
+        updated.revision += 1
+        return updated
     }
 
     /// Payload v3: expose legacy standalone alarms as events, preserving IDs and system schedules.
@@ -126,7 +154,10 @@ final class LibraryStore {
     private func persist(_ state: LibraryState, previous: LibraryState? = nil) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        var payloads = ["metadata:initialized": Data([1]), "metadata:eventsVersion": Data([3])]
+        var payloads = [
+            "metadata:initialized": Data([1]), "metadata:eventsVersion": Data([3]),
+            "metadata:linkTextVersion": Data([1]),
+        ]
         var retained = Set(payloads.keys)
         func encode<T: Encodable & Equatable & Identifiable>(_ values: [T], previous: [T]?, kind: String) throws
         where T.ID == UUID {
@@ -459,7 +490,7 @@ final class LibraryStore {
         }
         try update { state in
             state.collections += collections
-            state.records += records
+            state.records += records.map { Self.mergingLinkLines(in: $0, collection: byID[$0.collectionID]) }
             state.notes += notes
         }
     }

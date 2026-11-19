@@ -36,6 +36,7 @@
 ## Commands and definition of done
 Run from repository root; scripts select `/Applications/Xcode.app/Contents/Developer` without changing the system developer directory.
 - **“Instálalo” / “instala Blue”** means deliver the current Blue app to the owner's iPhone through internal TestFlight. Run `scripts/install-blue.sh` immediately. This is a delivery-only request: do not open a new branch, push, or repeat checks already performed on the same app code. If app code changed since verification, run the relevant checks. For an explicit request to install locally via Xcode, run `BLUE_UPDATE_NONINTERACTIVE=1 scripts/update-iphone.sh`.
+- Never use iPhone Mirroring (Duplicación del iPhone), Screen Sharing, or remote control of the phone for Blue. Deliver “instálalo” through internal TestFlight and verify availability in App Store Connect. Leave opening or updating the app on the phone to its owner.
 - After a TestFlight upload, verify that the specified build is **Testing** in **Blue Internal**. Distinguish upload, availability and installation. Report installation only after observing that build on the phone or App Store Connect. Use the existing local receipt to avoid rebuilding or resending the same tested app.
 - Generate: `xcodegen generate`
 - Formatting/localization: `scripts/check.sh`

@@ -803,6 +803,39 @@ final class BlueUITests: XCTestCase {
         XCTAssertTrue(tab(.blue, in: app).isHittable)
     }
 
+    @MainActor func testLongTitleAndMultipleLinkField() {
+        let app = launch(arguments: ["--test-record-links"])
+        if app.frame.width < 400 { spanish(app) }
+        app.buttons["collection-Screenings"].tap()
+        let title = "A Very Long Film Title That Continues Beyond the First Line of the Screen"
+        let row = app.buttons["row-" + title]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label IN %@", ["1 item", "1 elemento"])).firstMatch.exists)
+        XCTAssertFalse(app.descendants(matching: .any)["property-url"].firstMatch.exists)
+        screenshot(app, "three-markers-long-title")
+        row.tap()
+        let editor = app.scrollViews["recordEditor"]
+        let links = editor.descendants(matching: .any)["property-url"].firstMatch
+        XCTAssertTrue(links.waitForExistence(timeout: 5))
+        XCTAssertEqual(links.value as? String, "https://example.com/film\nhttps://example.org/trailer")
+        screenshot(app, "record-multiple-links")
+        app.buttons["closeSheet"].firstMatch.tap()
+        app.buttons["newRecord"].tap()
+        let name = editor.descendants(matching: .any)["recordTitle"].firstMatch
+        name.tap()
+        name.typeText("New screening")
+        links.tap()
+        links.typeText("https://example.com/one\nhttps://example.org/two")
+        app.terminate()
+        let reopened = launch(reset: false)
+        reopened.buttons["collection-Screenings"].tap()
+        reopened.buttons["row-New screening"].tap()
+        let saved = reopened.scrollViews["recordEditor"].descendants(matching: .any)["property-url"].firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        XCTAssertEqual(saved.value as? String, "https://example.com/one\nhttps://example.org/two")
+    }
+
     @MainActor func testArtworkAndFavoriteStayInPlace() {
         let app = launch(arguments: ["--test-record-artwork"])
         if app.frame.width < 400 { spanish(app) }

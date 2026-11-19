@@ -60,30 +60,27 @@ struct RecordEditor: View {
                                 save()
                             }), axis: .vertical
                     )
-                    .font(.largeTitle.weight(.bold)).lineLimit(1...4)
+                    .font(.title2.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("recordTitle")
                     if let draft, let collection = store.collection(draft.collectionID) {
-                        PropertyFlow(centered: true, spacing: 10) {
-                            ForEach(
-                                [collection.fields.first { $0.kind == .favorite } ?? .favoriteIndicator]
-                                    + collection.fields.filter {
-                                        $0.kind.isBoolean && $0.kind != .favorite || $0.kind == .status
-                                            || $0.kind == .rating
-                                    }
-                            ) { field in
-                                if field.kind == .status {
-                                    ForEach(field.options.filter { $0.id != field.inactiveStatus }) { option in
-                                        property(field, record: draft, option: option)
-                                    }
-                                } else {
-                                    property(field, record: draft)
-                                }
+                        let markers = collection.quickFields().filter { $0.kind != .rating }
+                        HStack(spacing: 4) {
+                            ForEach(markers) { field in property(field, record: draft) }
+                        }.frame(maxWidth: .infinity)
+                        let fields = collection.fields.filter { field in !markers.contains { $0.id == field.id } }
+                        let visible = fields.filter {
+                            draft.values[$0.id] != nil || $0.isLinkText || $0.kind == .rating || $0.kind.isBoolean
+                                || $0.kind == .status
+                        }
+                        let other = fields.filter { field in !visible.contains { $0.id == field.id } }
+                        VStack(alignment: .leading, spacing: 5) {
+                            ForEach(visible) { field in property(field, record: draft, asField: true) }
+                            if !other.isEmpty {
+                                DisclosureGroup(l("record.moreFields")) {
+                                    ForEach(other) { field in property(field, record: draft, asField: true) }
+                                }.font(.subheadline)
                             }
-                        }.padding(.vertical, 6)
-                        ForEach(collection.fields.filter { [.number, .text, .date, .tags].contains($0.kind) }) {
-                            field in
-                            property(field, record: draft)
                         }
                         PlainNoteBody(
                             text: Binding(
@@ -92,13 +89,19 @@ struct RecordEditor: View {
                                     markdown = $0
                                     save()
                                 }), identifier: "recordBody", minimumLines: 2)
-                        ForEach(draft.sources ?? [], id: \.url) { source in
-                            VStack(alignment: .leading, spacing: 6) {
-                                if !source.summary.isEmpty {
-                                    Text(source.summary).font(.subheadline).foregroundStyle(.secondary)
-                                }
-                                Link(source.title, destination: source.url).font(.footnote)
-                            }
+                        if let sources = draft.sources, !sources.isEmpty {
+                            DisclosureGroup(l("record.sources")) {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    ForEach(sources, id: \.url) { source in
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Link(source.title, destination: source.url).font(.subheadline)
+                                            if !source.summary.isEmpty {
+                                                Text(source.summary).font(.footnote).foregroundStyle(.secondary)
+                                            }
+                                        }
+                                    }
+                                }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
+                            }.font(.subheadline)
                         }
                     }
                     ErrorLine(key: error)
@@ -159,10 +162,10 @@ struct RecordEditor: View {
         if let sheetDismiss { sheetDismiss() } else { dismiss() }
     }
 
-    private func property(_ field: FieldDefinition, record: Record, option: FieldOption? = nil) -> some View {
+    private func property(_ field: FieldDefinition, record: Record, asField: Bool = false) -> some View {
         PropertyControl(
             field: field, value: field.kind == .favorite ? .flag(record.isFavorite) : record.values[field.id],
-            detail: true, statusOption: option
+            asField: asField
         ) { value in
             guard var updated = draft else { return }
             var nextValue = value

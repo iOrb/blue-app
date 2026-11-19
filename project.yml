@@ -57,11 +57,12 @@ targets:
   BlueTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [BlueTests]
+    sources: [BlueTests, Blue/TestSupport/StarterLibrary.swift]
     dependencies:
       - target: Blue
     settings:
       base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) BLUE_UNIT_TESTS"
         GENERATE_INFOPLIST_FILE: YES
   BlueUITests:
     type: bundle.ui-testing

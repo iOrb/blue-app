@@ -6,7 +6,7 @@ import Testing
 @MainActor
 struct AgentMultiTaskTests {
     @Test func renamesAnExistingAlarmAndEditsANoteInOneRequest() async throws {
-        let store = try LibraryStore(inMemory: true, seed: false)
+        let store = try LibraryStore(inMemory: true)
         let scheduler = FakeScheduler()
         let notifications = FakeEventNotifications()
         let alarms = AlarmService(store: store, scheduler: scheduler, notifications: notifications)
@@ -43,7 +43,7 @@ struct AgentMultiTaskTests {
         #expect(store.state.notes.first?.markdown.english == "Después")
     }
     @Test func publicCaptureSavesTypedFactsAndCitedImageAcrossBackup() async throws {
-        let store = try LibraryStore(inMemory: true, seed: false)
+        let store = try LibraryStore(inMemory: true)
         let field = FieldDefinition(id: "director", label: .user("Director"), kind: .text)
         let collection = try store.createCollection(title: "Films", fields: [field])
         let alarms = AlarmService(store: store, scheduler: FakeScheduler(), notifications: FakeEventNotifications())
@@ -82,7 +82,7 @@ struct AgentMultiTaskTests {
     }
 
     @Test func canPinAndMoveExistingEntriesWithoutLosingValues() async throws {
-        let store = try LibraryStore(inMemory: true, seed: false)
+        let store = try LibraryStore(inMemory: true)
         let alarms = AlarmService(store: store, scheduler: FakeScheduler(), notifications: FakeEventNotifications())
         let field = FieldDefinition(id: "rating", label: .user("Rating"), kind: .rating)
         let origin = try store.createCollection(title: "Origin", fields: [field])

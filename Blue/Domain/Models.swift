@@ -56,6 +56,10 @@ struct FieldDefinition: Codable, Hashable, Identifiable, Sendable {
     var minimum: Double?
     var maximum: Double?
     var step: Double?
+
+    var isLinkText: Bool {
+        kind == .text && (icon == "link" || ["url", "urls", "links", "website"].contains(id.lowercased()))
+    }
 }
 
 enum FieldValue: Codable, Hashable, Sendable {

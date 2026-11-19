@@ -65,7 +65,7 @@ import Network
         do {
             let request = try JSONDecoder().decode(ModelBridgeRequest.self, from: body)
             guard request.prompt.count <= 2000 else { throw BlueError.invalidValue }
-            let store = try LibraryStore(inMemory: true, seed: false)
+            let store = try LibraryStore(inMemory: true)
             try store.update { $0 = request.library }
             let assistant = AssistantService()
             assistant.selectSurface(request.surface ?? "all", day: request.selectedDay)

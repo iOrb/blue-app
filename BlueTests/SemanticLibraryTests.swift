@@ -5,7 +5,7 @@ import Testing
 
 @MainActor struct SemanticLibraryTests {
     @Test func conversationKeepsOnlyRecentBoundedExchangesWithoutChangingTheLibrary() throws {
-        let store = try LibraryStore(inMemory: true, seed: false)
+        let store = try LibraryStore(inMemory: true)
         let before = store.state
         let exchanges = (0..<7).map { index in
             AssistantExchange(
@@ -47,7 +47,7 @@ import Testing
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appending(path: "events.store")
-        let store = try LibraryStore(url: url, seed: false)
+        let store = try LibraryStore(url: url)
         var event = CalendarEvent(title: "Dinner", date: Date(), day: "2026-11-08")
         try store.saveEvent(event, expectedRevision: nil)
         let pending = PendingDeletion(kind: "event", id: event.id, revision: 0)
@@ -55,13 +55,13 @@ import Testing
         try store.saveEvent(event, expectedRevision: 0)
         #expect(throws: BlueError.staleRevision) { try store.confirmDeletion(pending) }
         #expect(throws: BlueError.staleRevision) { try store.saveEvent(event, expectedRevision: 0) }
-        let reopened = try LibraryStore(url: url, seed: false)
+        let reopened = try LibraryStore(url: url)
         #expect(reopened.state.events?.first?.title == "Dinner together")
         try store.confirmDeletion(PendingDeletion(kind: "event", id: event.id, revision: 1))
         #expect(store.state.events?.isEmpty == true)
     }
     @Test func deletionIsOnlyAProposalAndNeedsAnExactRead() async throws {
-        let store = try LibraryStore(inMemory: true, seed: true)
+        let store = try StarterLibrary.store()
         let record = try #require(store.state.records.first)
         let context = context(store)
         _ = try await ReadLibraryTool(context: context).call(
@@ -80,7 +80,7 @@ import Testing
         }
     }
     @Test func readOnlyCalendarCannotMutate() async throws {
-        let store = try LibraryStore(inMemory: true, seed: false)
+        let store = try LibraryStore(inMemory: true)
         let context = context(store, writes: false)
         await #expect(throws: BlueError.unsupported) {
             try await CalendarEventsTool(context: context).call(
@@ -90,7 +90,7 @@ import Testing
         #expect(store.state.events?.isEmpty == true)
     }
     @Test func emptyFieldRemovalStillNeedsConfirmation() async throws {
-        let store = try LibraryStore(inMemory: true, seed: false)
+        let store = try LibraryStore(inMemory: true)
         let id = try store.createCollection(
             title: "Films", fields: [FieldDefinition(id: "director", label: .user("Director"), kind: .text)])
         let context = context(store)

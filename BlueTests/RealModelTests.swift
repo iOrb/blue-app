@@ -11,7 +11,7 @@
         func realModelReadsAndEditsPersistedRecord() async throws {
             #expect(SystemLanguageModel.default.isAvailable)
             guard SystemLanguageModel.default.isAvailable else { return }
-            let store = try LibraryStore(inMemory: true, seed: true)
+            let store = try StarterLibrary.store()
             let scheduler = FakeScheduler()
             let context = ToolContext(
                 store: store, alarms: AlarmService(store: store, scheduler: scheduler), language: .english,

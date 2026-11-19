@@ -1650,6 +1650,38 @@
         }
       }
     },
+    "record.moreFields": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More fields"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más campos"
+          }
+        }
+      }
+    },
+    "record.sources": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sources"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuentes"
+          }
+        }
+      }
+    },
     "record.new": {
       "extractionState": "manual",
       "localizations": {
@@ -5525,6 +5557,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cambiar nombre"
+          }
+        }
+      }
+    },
+    "collection.oneItem": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 item"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 elemento"
           }
         }
       }

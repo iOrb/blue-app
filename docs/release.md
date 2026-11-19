@@ -57,3 +57,5 @@ For an owner-authorized personal import, transfer the validated library packet s
 For reviewed collection cleanup, verify a separate recoverable copy first. Transfer ReviewedCollections.blueremoval only to the paired app container after verifying the incoming library. Read back both transfers and check collection and record IDs after the target build opens. The public binary contains only the reader.
 
 Blue 1.0.0 (6) was uploaded on 19 November 2026. App Store Connect confirmed Testing in Blue Internal. This release includes the revised icon controls, artwork header and reviewed collection cleanup.
+
+Blue 1.0.0 (8) is available to Blue Internal. App Store Connect showed Testing on 19 November 2026. This build includes an empty first install, compact record markers, multiline link fields and full-length names in record details.

@@ -21,3 +21,5 @@ Library commits, saved preference changes and provider-key changes enqueue the l
 DriveBackupService.readSnapshot downloads and decrypts a file with its account recovery key. Full replacement of the running library, OS alarm re-registration and a restore UI are separate work; the reader never automatically replaces local data.
 
 Record source citations may include optional thumbnailURL and imageCreditURL fields. Older snapshots decode with both absent. The snapshot retains the image reference and attribution. Collection cover JPEGs remain embedded. A citation update is part of the same library commit that schedules the encrypted Drive backup. The remote publisher determines image availability.
+
+Link fields use the existing text value and preserve multiple addresses separated by line breaks. Older imported records can also hold additional addresses in an otherwise URL-only note. The library reader merges these when the destination field is unambiguous. Mixed or localized note content stays intact.

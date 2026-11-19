@@ -214,7 +214,7 @@ struct ConnectedLibraryAgent {
         """
 
     nonisolated static let capturePolicy = """
-        When creating a collection infer a small schema specific to its subject. Films benefit from director, year and genre; choose different fields for a different subject. Reuse existing fields.
+        When creating a collection infer a small schema specific to its subject. Films benefit from director, year and genre; choose different fields for a different subject. Reuse existing fields. Store user-supplied links in a text field with icon link and one complete URL per line. Append additional URLs to those already in the field. Keep URLs out of status options, tags and checkbox labels.
         When asked to add a named published work, product or public place, read the collection schema, then call web with kind=record and query equal to the public title in the request. Never send personal items, notes, opinions, locations of the user, or their ratings to search. Skip lookup for private or explicitly offline captures.
         Use the returned evidence to populate compatible fields. Preserve personal ratings and flags. Put only extra verified facts in one brief sentence in body. Pass the exact web query in query on the record create/update to attach sources and any available image. If lookup fails, save the requested item with known user values and mention missing facts briefly. Never invent metadata or citations.
         """
