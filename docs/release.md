@@ -1,5 +1,9 @@
 # Blue internal TestFlight delivery
 
+Say **“instálalo”** in this project or run `scripts/install-blue.sh` from the repository root. The command uses the current app files, reserves a build number above the project and local archives, and uploads through the existing internal TestFlight configuration. It reuses the archive on retry and skips a recent successful upload if the current app files match. `scripts/install-blue.sh --status` checks the local receipt. If builds are uploaded from another machine or Xcode Cloud, sync the build number in `project.yml` before the next manual delivery so the numbers cannot collide.
+
+The local receipt records Apple's upload acknowledgement. Check the exact build in App Store Connect for **Testing** in **Blue Internal** before calling it available. TestFlight automatic updates are controlled on the iPhone. For immediate installation when the paired iPhone is available locally, ask **“instálalo por Xcode”**.
+
 Current plan (17 November 2026): paid Apple Developer Program, internal TestFlight and Xcode Cloud. No public App Store release is authorized. Keep bundle ID `app.iorb.blue.ios` and the existing team `Z33UY64QQA`; never uninstall the existing app to change delivery. Membership and App Store Connect access are verified. The paid individual membership uses the same team ID as the previous development build. The Apple app record is **Blue by iOrb**, ID **6835902525** (the display name on iPhone remains Blue). The internal **Blue Internal** group has the account holder as its tester, with automatic distribution enabled for ordinary Xcode uploads. Cloud-distributed builds need the workflow post-action configured separately.
 
 ## Delivery workflow

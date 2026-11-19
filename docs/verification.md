@@ -1,3 +1,12 @@
+# One-command delivery — 19 November 2026
+
+- `scripts/check.sh` and `git diff --check` passed.
+- `scripts/install-blue.sh --status` and `scripts/install-blue.sh` recognized the already distributed 1.0.0 (4) using the local receipt and skipped a new upload.
+- In a disposable repository with signing and upload replaced by local doubles, the first upload failed, retry reused the same archive, repeating the same source skipped upload, and editing a source file allocated the next build number.
+- Xcode build settings confirmed the build-number override. The new wrapper was not used for a fresh Apple upload. App Store Connect had already shown build 4 as Testing in Blue Internal. Physical installation of build 4 was not confirmed.
+
+---
+
 # Cover and collection audit — 19 November 2026
 
 - Checked cover selection, image encoding and the collection data path. The previous editor offered a free style choice and automatically selected the first generated result. The revised flow sends two chosen inputs with a fixed treatment and requires an explicit selection. Square artwork and the bundled previews use the existing bounded JPEG format, so the backup snapshot remains compatible.
