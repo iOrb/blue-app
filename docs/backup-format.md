@@ -25,3 +25,9 @@ Record source citations may include optional thumbnailURL and imageCreditURL fie
 Link fields use the existing text value and preserve multiple addresses separated by line breaks. Older imported records can also hold additional addresses in an otherwise URL-only note. The library reader merges these when the destination field is unambiguous. Mixed or localized note content stays intact.
 
 A named link is an existing text value written as `Name — https://example.com/path`, one per line. Readers still accept bare URLs and Markdown-formatted links. Saved Web addresses retain their query and fragment. The on-device title migration preserves record IDs, existing link values and note bodies when removing a URL from a title. When needed, it appends the exact address to the link field or to notes. Caption lookup is local.
+
+Collection and note objects can contain the optional boolean isPrivate. A missing field represents a visible entry. Readers preserve the flag with the other library values and apply it when restoring entries. Privacy changes schedule a new encrypted snapshot. The app’s separate manual JSON export lists only entries without the privacy mark and their associated records.
+
+## iCloud sync metadata
+
+Library sync is independent of encrypted backup and snapshots. The sync journal, change token, Apple account binding, pending system alert registrations and explicit iCloud opt-in are installation-specific metadata. They do not travel in backups or activate CloudKit when restoring on a new device. All recoverable library items, including covers, notes, private flags, typed field values and event intent, continue to use the documented backup envelope.

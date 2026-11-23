@@ -64,10 +64,58 @@ extension Collection {
     }
 }
 
-private struct IndicatorReaction {
-    var scale = 1.0
-    var tilt = 0.0
-    var ring = 1.0
+private struct IndicatorDeformation {
+    var width = 1.0
+    var height = 1.0
+    var angle = 0.0
+    var rise = 0.0
+    var anchor = UnitPoint.center
+
+    init(symbol: String, progress: Double) {
+        // Compress quickly, ease into the overshoot, then accelerate back before a small rebound.
+        let squeeze: Double
+        let rebound: Double
+        switch progress {
+        case ..<0.14:
+            squeeze = 1 - pow(1 - progress / 0.14, 3)
+            rebound = 0
+        case ..<0.38:
+            let advance = (progress - 0.14) / 0.24
+            squeeze = pow(1 - advance, 3)
+            rebound = 1 - pow(1 - advance, 3)
+        case ..<0.81:
+            let retreat = (progress - 0.38) / 0.43
+            squeeze = 0
+            rebound = 1 - 1.10 * retreat * retreat
+        default:
+            let settle = (progress - 0.81) / 0.19
+            squeeze = 0
+            rebound = -0.10 * pow(1 - settle, 2)
+        }
+        switch symbol.split(separator: ".").first {
+        case "eye":
+            width += 0.09 * squeeze - 0.04 * rebound
+            height += -0.52 * squeeze + 0.19 * rebound
+        case "heart":
+            width += 0.15 * squeeze + 0.10 * rebound
+            height += -0.24 * squeeze + 0.27 * rebound
+            rise = 0.07 * rebound
+            anchor = .bottom
+        case "star", "sparkles":
+            width += -0.10 * squeeze + 0.23 * rebound
+            height += -0.16 * squeeze + 0.11 * rebound
+            angle = -5 * squeeze + 10 * rebound
+        case "hand", "checkmark", "flag", "mappin":
+            width += 0.05 * squeeze + 0.06 * rebound
+            height += -0.19 * squeeze + 0.17 * rebound
+            angle = 6 * squeeze - 13 * rebound
+            anchor = .bottomLeading
+        default:
+            width += 0.10 * squeeze + 0.05 * rebound
+            height += -0.20 * squeeze + 0.22 * rebound
+            rise = 0.11 * rebound
+        }
+    }
 }
 
 private struct IndicatorFace: View {
@@ -75,73 +123,72 @@ private struct IndicatorFace: View {
     let tint: Color
     let selected: Bool
     let compact: Bool
+    let prominent: Bool
     let activation: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let size: CGFloat = compact ? 19 : prominent ? 37 : 26
+        let target: CGFloat = prominent ? 66 : 44
         let glyph = ItemGlyph(symbol: symbol)
             .symbolVariant(selected ? .fill : .none)
-            .font(.system(size: compact ? 19 : 26, weight: .semibold))
+            .font(.system(size: size, weight: .semibold))
             .foregroundStyle(selected ? tint : Color(uiColor: .tertiaryLabel))
             .saturation(selected ? 1 : 0)
         Group {
             if compact || reduceMotion {
                 glyph
             } else {
-                glyph.modifier(ReactionMotion(trigger: activation, tint: tint, selected: selected))
+                glyph.modifier(
+                    ReactionMotion(symbol: symbol, size: size, trigger: activation, tint: tint, selected: selected))
             }
         }
-        .frame(width: compact ? 25 : 44, height: compact ? 26 : 44)
+        .frame(width: compact ? 25 : target, height: compact ? 26 : target)
         .contentShape(Circle())
     }
 }
 
 private struct ReactionMotion: ViewModifier {
+    let symbol: String
+    let size: CGFloat
     let trigger: Int
     let tint: Color
     let selected: Bool
+
     func body(content: Content) -> some View {
-        content.keyframeAnimator(initialValue: IndicatorReaction(), trigger: trigger) { icon, frame in
-            icon.overlay {
-                if selected && frame.ring < 1 {
-                    let flash = Color(hue: 0.43 + frame.ring * 0.56, saturation: 0.76, brightness: 1)
-                    flash.opacity(min(1, (1 - frame.ring) * 2)).mask(icon)
-                }
-            }.scaleEffect(selected ? frame.scale : 1).rotationEffect(.degrees(selected ? frame.tilt : 0))
+        content.keyframeAnimator(initialValue: 1.0, trigger: trigger) { icon, progress in
+            let shape = IndicatorDeformation(symbol: symbol, progress: selected ? progress : 1)
+            icon.scaleEffect(x: shape.width, y: shape.height, anchor: shape.anchor)
+                .rotationEffect(.degrees(shape.angle), anchor: shape.anchor)
+                .offset(y: -size * shape.rise)
                 .background {
-                    if selected && frame.ring < 1 {
-                        Canvas { context, size in
-                            let colors: [Color] = [tint, .mint, .cyan, .pink, tint, .orange, .cyan]
-                            let reach = 8 + 15 * frame.ring
-                            for index in colors.indices {
-                                let a = Double(index) * 2 * .pi / Double(colors.count) - 1.8
-                                let radius = (1 - frame.ring) * 2.2 + 0.5
-                                let x = size.width / 2 + cos(a) * reach
-                                let y = size.height / 2 + sin(a) * reach
+                    if selected, progress > 0.18, progress < 0.72 {
+                        let trail = (progress - 0.18) / 0.54
+                        Canvas { context, bounds in
+                            let distance = size * (0.38 + 0.41 * (1 - pow(1 - trail, 2)))
+                            let fade = min(1, trail * 7) * pow(1 - trail, 2)
+                            for index in 0..<6 {
+                                let angle = Double(index) * .pi / 3 - 0.30
+                                let center = CGPoint(
+                                    x: bounds.width / 2 + cos(angle) * distance,
+                                    y: bounds.height / 2 + sin(angle) * distance
+                                )
+                                let radius = (index.isMultiple(of: 2) ? 1.7 : 1.2) * (1 - 0.4 * trail)
                                 context.fill(
                                     Path(
                                         ellipseIn: CGRect(
-                                            x: x - radius, y: y - radius, width: 2 * radius, height: 2 * radius)),
-                                    with: .color(colors[index].opacity(1 - frame.ring)))
+                                            x: center.x - radius, y: center.y - radius, width: radius * 2,
+                                            height: radius * 2)),
+                                    with: .color(tint.opacity(0.72 * fade)))
                             }
-                        }.frame(width: 52, height: 52).allowsHitTesting(false)
+                        }
+                        .frame(width: size * 2, height: size * 2)
+                        .allowsHitTesting(false)
                     }
                 }
         } keyframes: { _ in
-            KeyframeTrack(\.scale) {
-                CubicKeyframe(0.78, duration: 0.07)
-                CubicKeyframe(1.32, duration: 0.14)
-                SpringKeyframe(1, duration: 0.28, spring: .snappy)
-            }
-            KeyframeTrack(\.tilt) {
-                CubicKeyframe(-15, duration: 0.14)
-                CubicKeyframe(6, duration: 0.12)
-                CubicKeyframe(0, duration: 0.23)
-            }
-            KeyframeTrack(\.ring) {
-                MoveKeyframe(0)
-                LinearKeyframe(1, duration: 0.49)
-            }
+            MoveKeyframe(0)
+            LinearKeyframe(1, duration: 0.76)
         }
     }
 }
@@ -200,12 +247,14 @@ struct PropertyControl: View {
     var asField = false
     var compact = false
     var readOnly = false
+    var prominent = false
     var save: (FieldValue?) -> Void
     @Environment(Localizer.self) private var l
     @State private var activation = 0
     @State private var showing = false
     @FocusState private var textFocused: Bool
     private func focusText() { textFocused = true }
+    private var target: CGFloat { prominent ? 66 : 44 }
 
     var body: some View {
         if field.kind.isBoolean || field.kind == .status || readOnly || (asField && field.kind == .text) {
@@ -303,12 +352,17 @@ struct PropertyControl: View {
                             field.indicatorColor,
                             style: StrokeStyle(lineWidth: 2, lineCap: .round)
                         ).rotationEffect(.degrees(-90))
-                        if !compact { Text(l.number(number)).font(.caption2.weight(.semibold)).monospacedDigit() }
-                    }.frame(width: compact ? 17 : 31, height: compact ? 17 : 31)
-                        .frame(width: compact ? 25 : 44, height: compact ? 26 : 44)
+                        if !compact {
+                            Text(l.number(number)).font((prominent ? Font.subheadline : .caption2).weight(.semibold))
+                                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 3)
+                        }
+                    }.frame(width: compact ? 17 : prominent ? 43 : 31, height: compact ? 17 : prominent ? 43 : 31)
+                        .frame(width: compact ? 25 : target, height: compact ? 26 : target)
+                        .contentShape(Circle())
                 } else {
-                    Circle().fill(.secondary).frame(width: 3, height: 3)
-                        .frame(width: compact ? 25 : 44, height: compact ? 26 : 44)
+                    Circle().fill(.secondary).frame(width: prominent ? 5 : 3, height: prominent ? 5 : 3)
+                        .frame(width: compact ? 25 : target, height: compact ? 26 : target)
+                        .contentShape(Circle())
                 }
             }.buttonStyle(PropertyPress()).accessibilityLabel(l.text(field.label))
                 .accessibilityValue(l.value(value, field: field)).accessibilityIdentifier("property-\(field.id)")
@@ -323,12 +377,13 @@ struct PropertyControl: View {
                 Text(l.text(field.label)).font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
                 IndicatorFace(
-                    symbol: symbol, tint: field.indicatorColor, selected: selected, compact: false,
+                    symbol: symbol, tint: field.indicatorColor, selected: selected, compact: false, prominent: false,
                     activation: activation)
             }.frame(minHeight: 44).contentShape(Rectangle())
         } else {
             IndicatorFace(
-                symbol: symbol, tint: field.indicatorColor, selected: selected, compact: compact, activation: activation
+                symbol: symbol, tint: field.indicatorColor, selected: selected, compact: compact,
+                prominent: prominent, activation: activation
             )
         }
     }

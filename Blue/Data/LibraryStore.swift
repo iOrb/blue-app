@@ -27,6 +27,7 @@ enum BlueMigrationPlan: SchemaMigrationPlan {
 final class LibraryStore {
     private(set) var state: LibraryState
     private(set) var generation = 0
+    private(set) var syncJournal = LibrarySyncJournal()
     let container: ModelContainer
     private let context: ModelContext
     private var entities: [String: BlueSchemaV1.StoredItem] = [:]
@@ -49,6 +50,9 @@ final class LibraryStore {
         let needsTitleMigration = !rows.contains { $0.key == "metadata:linkTitleVersion" && $0.payload == Data([1]) }
         state = LibraryState()
         let decoder = JSONDecoder()
+        if let journal = entities["metadata:librarySync"]?.payload {
+            syncJournal = try decoder.decode(LibrarySyncJournal.self, from: journal)
+        }
         for row in rows {
             switch row.key.split(separator: ":").first {
             case "folder": state.folders.append(try decoder.decode(Folder.self, from: row.payload))
@@ -157,7 +161,9 @@ final class LibraryStore {
         return next
     }
 
-    private func persist(_ state: LibraryState, previous: LibraryState? = nil) throws {
+    private func persist(
+        _ state: LibraryState, previous: LibraryState? = nil, journal override: LibrarySyncJournal? = nil
+    ) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         var payloads = [
@@ -180,6 +186,13 @@ final class LibraryStore {
         try encode(state.notes, previous: previous?.notes, kind: "note")
         try encode(state.alarms, previous: previous?.alarms, kind: "alarm")
         try encode(state.events ?? [], previous: previous?.events, kind: "event")
+        var journal = override ?? syncJournal
+        if override == nil, journal.account != nil {
+            let changed = Set(payloads.keys).union(Set(entities.keys).subtracting(retained))
+            journal.track(Set(changed.filter(LibrarySyncJournal.supports)))
+        }
+        payloads["metadata:librarySync"] = try encoder.encode(journal)
+        retained.insert("metadata:librarySync")
         for (key, value) in payloads {
             if let entity = entities[key] {
                 if entity.payload != value { entity.payload = value }
@@ -198,6 +211,91 @@ final class LibraryStore {
                 uniqueKeysWithValues: try context.fetch(FetchDescriptor<BlueSchemaV1.StoredItem>()).map { ($0.key, $0) }
             )
             throw BlueError.saveFailed
+        }
+        syncJournal = journal
+    }
+
+    func saveSyncJournal(_ journal: LibrarySyncJournal) throws {
+        try persist(state, previous: state, journal: journal)
+    }
+
+    func seedSyncJournal(for account: String) throws {
+        guard syncJournal.account == nil else { return }
+        var journal = syncJournal
+        journal.account = account
+        journal.seed(Set(entities.keys.filter(LibrarySyncJournal.supports)))
+        try saveSyncJournal(journal)
+    }
+
+    func pendingSyncChanges(limit: Int) -> [LibrarySyncChange] {
+        syncJournal.entries.keys.sorted().lazy.compactMap { key -> LibrarySyncChange? in
+            guard let entry = self.syncJournal.entries[key], entry.pending else { return nil }
+            return LibrarySyncChange(
+                key: key, version: entry.version, payload: self.entities[key]?.payload, systemFields: entry.systemFields
+            )
+        }.prefix(limit).map { $0 }
+    }
+
+    func applySyncChanges(_ changes: [LibrarySyncChange], cursor: Data) throws {
+        var journal = syncJournal
+        var next = state
+        let decoder = JSONDecoder()
+
+        func apply<T: Decodable & Identifiable>(
+            _ change: LibrarySyncChange, id: UUID, to values: inout [T],
+            reconcile: (T, T) -> T = { _, incoming in incoming }
+        ) throws where T.ID == UUID {
+            let index = values.firstIndex { $0.id == id }
+            if let payload = change.payload {
+                let incoming = try decoder.decode(T.self, from: payload)
+                guard incoming.id == id else { throw BlueError.invalidValue }
+                if let index { values[index] = reconcile(values[index], incoming) } else { values.append(incoming) }
+            } else if let index {
+                values.remove(at: index)
+            }
+        }
+
+        for change in changes {
+            guard LibrarySyncJournal.supports(change.key),
+                let id = UUID(uuidString: String(change.key.suffix(36)))
+            else { throw BlueError.invalidValue }
+            guard journal.receive(change) else { continue }
+            switch change.key.split(separator: ":").first {
+            case "collection": try apply(change, id: id, to: &next.collections)
+            case "record":
+                try apply(change, id: id, to: &next.records) { old, incoming in
+                    guard old != incoming else { return old }
+                    var result = incoming
+                    result.revision = max(old.revision + 1, incoming.revision)
+                    return result
+                }
+            case "note":
+                try apply(change, id: id, to: &next.notes) { old, incoming in
+                    guard old != incoming else { return old }
+                    var result = incoming
+                    result.revision = max(old.revision + 1, incoming.revision)
+                    return result
+                }
+            case "event":
+                var events = next.events ?? []
+                let prior = events.first { $0.id == id }
+                try apply(change, id: id, to: &events) { old, incoming in
+                    guard old != incoming else { return old }
+                    var result = incoming
+                    result.revision = max(old.revision + 1, incoming.revision)
+                    return result
+                }
+                if prior != events.first(where: { $0.id == id }) { journal.queueEventAlert(id) }
+                next.events = events
+            default: throw BlueError.invalidValue
+            }
+        }
+        next.collections.sort { $0.createdAt < $1.createdAt }
+        journal.cursor = cursor
+        try persist(next, previous: state, journal: journal)
+        if next != state {
+            state = next
+            generation += 1
         }
     }
 
@@ -357,6 +455,12 @@ final class LibraryStore {
         try update { try Self.stageNote(note, expectedRevision: expectedRevision, in: &$0) }
     }
 
+    func toggleNotePrivacy(_ id: UUID, expectedRevision: Int) throws {
+        guard var note = state.notes.first(where: { $0.id == id }) else { throw BlueError.missing }
+        note.isPrivate = note.isPrivate == true ? nil : true
+        try saveNote(note, expectedRevision: expectedRevision)
+    }
+
     static func stageNote(_ note: Note, expectedRevision: Int?, in state: inout LibraryState) throws {
         if note.title.key == nil {
             try Validation.title(note.title.english)
@@ -405,10 +509,15 @@ final class LibraryStore {
     }
 
     func export() throws -> Data {
+        var exported = state
+        let privateCollections = Set(state.collections.filter { $0.isPrivate == true }.map(\.id))
+        exported.collections.removeAll { privateCollections.contains($0.id) }
+        exported.records.removeAll { privateCollections.contains($0.collectionID) }
+        exported.notes.removeAll { $0.isPrivate == true }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
-        return try encoder.encode(state)
+        return try encoder.encode(exported)
     }
 
     @discardableResult

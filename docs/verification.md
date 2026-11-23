@@ -429,3 +429,39 @@ Earlier checks exercised the native numeric wheel, accessibility text sizes, loc
 The final iPhone 13 mini run in `artifacts/Tests-20261119-204454.xcresult` passed all three selected UI tests, including voice-to-text switching, the full-width square cover and Spanish settings. Device distribution used `scripts/install-blue.sh` and the internal-only export configuration.
 
 Xcode signed and uploaded 1.0.0 (10). The archive passed `codesign --verify --strict --deep` and contained no personal import or removal packages. App Store Connect subsequently displayed build 10 as Testing in Blue Internal. Installation on the physical iPhone was not observed.
+
+## Scrolling collection covers and private entries · 20 November 2026
+
+Ran `scripts/check.sh`, `git diff --check`, `scripts/build.sh Debug`, and `xcodebuild -project Blue.xcodeproj -scheme Blue -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath .build-profile CODE_SIGNING_ALLOWED=NO build`.
+
+The final iPhone 17 Pro run used `scripts/test.sh -only-testing:BlueTests` with five UI cases selected in addition to the unit suite. It passed 88 unit tests and five UI tests in `artifacts/Tests-20261120-143513.xcresult`. The selected UI cases cover the settling header, private reveal and reopening, long record names and links, note autosave, and record selection and deletion.
+
+The final iPhone 13 mini run used the same project and scheme with `-destination 'platform=iOS Simulator,id=BC0D8A5A-A661-46A5-9F09-6BE13166144A'` and selected both new UI cases. Both passed in `artifacts/Cover-Compact-Final-20261120-143610.xcresult`. Inspected the cover at the top, after scrolling and on return in light English and dark Spanish. Checked the scroll layer sampled color and the fixed positions of the header buttons. Inspected the left-aligned marker line and the protected note and collection screens. No physical-device run was performed for these changes.
+
+The backup tests decrypt the new privacy fields and record values with the account recovery key in a second reader. The export test verifies that an older payload without a privacy flag decodes and that exporting excludes marked notes and the records of marked collections.
+
+## Nostalgic cover gallery · 20 November 2026
+
+Generated eight independent square covers and inspected all of them at gallery and larger preview sizes. Each derives from one subject, subdued color and matte film grain. Asset catalog images are 768 × 768 JPEGs. Inspected the Spanish artwork picker with the new images and the corresponding subject suggestions on iPhone 13 mini.
+
+Ran `scripts/check.sh` and `git diff --check`. The iPhone 17 Pro run in `artifacts/Tests-20261120-180805.xcresult` passed 88 unit tests and three selected UI tests for credited artwork, the cover picker and reopening private entries. The Spanish gallery test passed on iPhone 13 mini in `artifacts/Nostalgic-Mini-20261120-180805.xcresult`. The Release simulator build passed with `xcodebuild -project Blue.xcodeproj -scheme Blue -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath .build-profile CODE_SIGNING_ALLOWED=NO build`. The image request test verifies the subject, atmosphere, grain and single focal motif. The request was tested locally. Live generation with an account key remains a device check.
+
+The signed archive for 1.0.0 (11) passed strict codesign verification and contained no personal import or removal packages. Xcode reported a successful internal-only TestFlight upload and package processing.
+
+## Live theme in Settings and prominent item indicators · 23 November 2026
+
+Ran `scripts/check.sh`, `git diff --check`, `scripts/build.sh Debug` and a Release simulator build using `xcodebuild -project Blue.xcodeproj -scheme Blue -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath .build-profile CODE_SIGNING_ALLOWED=NO build`.
+
+The iPhone 17 Pro run in `artifacts/Tests-20261123-112408.xcresult` passed four UI tests. The appearance test samples the sheet surface before and after switching from Light to Dark. It also verifies that the sheet remains open and the System option is selectable. The record tests check the centered name, three aligned 66-point controls, stable geometry during favorite activation, the rating wheel, saved values after relaunch, and multiline names and links.
+
+Both selected Spanish UI tests passed on iPhone 13 mini in `artifacts/Glass-Mini-20261123-112406.xcresult`. Inspected the settings screenshots, the compact record detail and frames of the favorite animation captured by simctl. Verification covered the simulator. A physical-device run remains separate.
+
+## Shared Mac app, cover editor and iCloud sync · 23 November 2026
+
+`scripts/check.sh` validated 428 English and Spanish localization keys. The iPhone 17 Pro simulator passed 92 unit tests and six selected UI cases in `artifacts/Tests-20261123-141812.xcresult`. The selected cases cover the gallery, separate subject and atmosphere choices, variant selection, Settings routing, exact record edits and note relaunch. The final iPhone 13 mini run passed 92 unit tests and the two selected cover UI cases in `artifacts/Tests-20261123-142908.xcresult`. Inspected the gallery and studio in English and Spanish on both sizes. Generation in the UI runs used an explicit offline fixture with bundled images. A real image request using the owner's key remains separate.
+
+Ran `scripts/run-mac.sh --uitest --test-collection-cover --test-cover-generation`, checked the bottom tab controls and Settings, then selected a theme, generated preview fixtures, picked a variant and saved it. The first Catalyst presentation lost the SwiftUI environment and closed the app. Presenting the sheets inside the window with the same shared editor fixed the observed crash. The iPhone keeps its native sheets.
+
+Built Release for iPhone with Apple-managed signing and for Mac Catalyst with code signing disabled. Built Debug for Mac Catalyst with the registered Mac and verified the shared CloudKit entitlement on both platforms. The signed Mac Debug executable passed `--verify-icloud-sync` against the real CloudKit development container. Two isolated clients created an item, propagated an update back and applied a deletion. The fixture zone and subscription were removed after verification. Unit tests cover the outbox after relaunch, a late acknowledgment, first pull, tombstones, private content, cover and event round-trip, and an invalid page that leaves the cursor unchanged.
+
+CloudKit Production schema deployment remains pending. CloudKit Console required a new Apple sign-in and `cktool` found no authorized management token. No TestFlight upload was made in this delivery. Cross-device Production sync, background push delivery and physical iPhone AlarmKit behavior still require observation.

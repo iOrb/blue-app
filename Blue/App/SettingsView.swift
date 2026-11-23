@@ -33,6 +33,7 @@ struct SettingsView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(AssistantService.self) private var assistant
     @Environment(FolderBackupService.self) private var backup
+    @Environment(LibraryCloudSync.self) private var cloud
     @Environment(GoogleDriveConnection.self) private var drive
     @Environment(DriveBackupService.self) private var driveBackup
     @State private var exporting = false
@@ -116,6 +117,18 @@ struct SettingsView: View {
                         .listRowBackground(Color.clear)
                 }
                 settingsSection("storage", title: "settings.libraryData") {
+                    if cloud.available {
+                        Toggle(isOn: Binding(get: { cloud.enabled }, set: { cloud.setEnabled($0) })) {
+                            Label(l("icloud.toggle"), systemImage: "icloud")
+                        }
+                        if let key = cloud.errorKey {
+                            ErrorLine(key: key)
+                        } else if cloud.enabled, let lastSync = cloud.lastSync {
+                            Label(l.format("icloud.updated", l.time(lastSync)), systemImage: "checkmark.icloud")
+                                .font(.footnote)
+                        }
+                        Text(l("icloud.description")).font(.footnote).foregroundStyle(.secondary)
+                    }
                     if drive.connected {
                         LabeledContent("Google Drive", value: drive.account ?? "")
                         Button(l("drive.disconnect")) { drive.disconnect() }
@@ -168,7 +181,12 @@ struct SettingsView: View {
                             exporting = true
                         } catch { self.error = BlueError.saveFailed.key }
                     } label: {
-                        Label(l("settings.export"), systemImage: "square.and.arrow.up")
+                        let hasPrivateEntries =
+                            store.state.collections.contains { $0.isPrivate == true }
+                            || store.state.notes.contains { $0.isPrivate == true }
+                        Label(
+                            l(hasPrivateEntries ? "privacy.export" : "settings.export"),
+                            systemImage: "square.and.arrow.up")
                     }
 
                     if imported { Text(l("settings.imported")).foregroundStyle(.secondary) }
@@ -234,6 +252,7 @@ struct SettingsView: View {
                 } catch {}
             }
         }
+        .preferredColorScheme(appearance.colorScheme)
         .navigationTitle(l("settings.title")).navigationBarTitleDisplayMode(.inline)
         .onChange(of: provider) { _, value in
             model = AssistantConnection.model(for: value)

@@ -65,7 +65,8 @@ struct LibraryView: View {
     }
     private func collectionRow(_ collection: Collection, count: Int) -> some View {
         let actions = CollectionMenuActions(
-            collection: collection, store: store, l: l, error: $collectionError, delete: confirm)
+            collection: collection, store: store, l: l, error: $collectionError, delete: confirm,
+            allowsArtwork: collection.isPrivate != true)
         return Button {
             guard heldCollection == nil, heldNote == nil else { return }
             navigation.open(.collection(collection.id))
@@ -84,6 +85,9 @@ struct LibraryView: View {
             actions.togglePin()
         }
         .accessibilityAction(named: Text(l("delete"))) { actions.requestDelete() }
+        .accessibilityAction(named: Text(l(collection.isPrivate == true ? "privacy.remove" : "privacy.make"))) {
+            actions.togglePrivacy()
+        }
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
             Button(action: actions.togglePin) {
                 Image(systemName: collection.pinned == true ? "pin.slash" : "pin")
@@ -101,6 +105,9 @@ struct LibraryView: View {
         HStack {
             Text(l.text(note.title)).font(.subheadline.weight(.semibold)).lineLimit(1)
             Spacer()
+            if note.isPrivate == true {
+                Image(systemName: "lock.fill").foregroundStyle(.secondary).accessibilityLabel(l("privacy.note"))
+            }
             if note.pinned == true { Image(systemName: "pin.fill").foregroundStyle(.secondary) }
         }.padding(.horizontal, 24).frame(minHeight: 54).contentShape(Rectangle())
     }
@@ -120,6 +127,9 @@ struct LibraryView: View {
                 heldNote = note
             }
         )
+        .accessibilityAction(named: Text(l(note.isPrivate == true ? "privacy.remove" : "privacy.make"))) {
+            toggleNotePrivacy(note)
+        }
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
             Button {
                 pin(note)
@@ -152,7 +162,7 @@ struct LibraryView: View {
                         if let collection = heldCollection {
                             CollectionMenuActions(
                                 collection: collection, store: store, l: l, error: $collectionError,
-                                delete: confirm, didSelect: dismissHold)
+                                delete: confirm, didSelect: dismissHold, allowsArtwork: collection.isPrivate != true)
                         } else if let note = heldNote {
                             Button {
                                 dismissHold()
@@ -161,6 +171,10 @@ struct LibraryView: View {
                                 Label(
                                     l(note.pinned == true ? "collection.unpin" : "collection.pin"),
                                     systemImage: note.pinned == true ? "pin.slash" : "pin")
+                            }
+                            PrivacyMenuButton(isPrivate: note.isPrivate == true) {
+                                dismissHold()
+                                toggleNotePrivacy(note)
                             }
                             Button(role: .destructive) {
                                 dismissHold()
@@ -191,6 +205,13 @@ struct LibraryView: View {
             }
             .ignoresSafeArea()
         }
+    }
+
+    private func toggleNotePrivacy(_ note: Note) {
+        do {
+            try store.toggleNotePrivacy(note.id, expectedRevision: note.revision)
+            collectionError = nil
+        } catch { collectionError = (error as? BlueError ?? .saveFailed).key }
     }
 
     private func pin(_ note: Note) {
@@ -241,11 +262,16 @@ private struct CollectionLibraryLabel: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            CollectionArtworkView(artwork: collection.artwork, symbol: collection.symbol)
+            CollectionArtworkView(
+                artwork: collection.isPrivate == true ? nil : collection.artwork,
+                symbol: collection.isPrivate == true ? "lock.fill" : collection.symbol)
             Text(l.text(collection.title)).font(.subheadline.weight(.semibold)).lineLimit(1)
+                .accessibilityHint(collection.isPrivate == true ? l("privacy.collection") : "")
             Spacer()
             if collection.pinned == true { Image(systemName: "pin.fill").font(.caption) }
-            Text("\(count)").font(.subheadline).foregroundStyle(.tertiary)
+            if collection.isPrivate != true {
+                Text("\(count)").font(.subheadline).foregroundStyle(.tertiary)
+            }
         }.frame(minHeight: 54).contentShape(Rectangle())
     }
 }

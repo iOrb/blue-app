@@ -1,6 +1,482 @@
 {
   "sourceLanguage": "en",
   "strings": {
+      "artwork.shuffle": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Surprise me"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Sorpréndeme"
+            }
+          }
+        }
+      },
+      "artwork.moreVariants": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "More variations"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Más variantes"
+            }
+          }
+        }
+      },
+      "artwork.customSubject": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Write my own"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Escribir otro"
+            }
+          }
+        }
+      },
+      "artwork.mood.flash": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "By disposable-camera flash"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Con flash de cámara desechable"
+            }
+          }
+        }
+      },
+      "artwork.mood.ink": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "In etched ink"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "En tinta grabada"
+            }
+          }
+        }
+      },
+      "artwork.prompt.fantasy.2": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "an abandoned marble arch"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "un arco de mármol abandonado"
+            }
+          }
+        }
+      },
+      "artwork.prompt.fantasy.3": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "a silver key on dark velvet"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "una llave de plata sobre terciopelo oscuro"
+            }
+          }
+        }
+      },
+      "artwork.prompt.city.2": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "a closed cinema at midnight"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "un cine cerrado a medianoche"
+            }
+          }
+        }
+      },
+      "artwork.prompt.city.3": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "the last laundromat light"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "la última luz de una lavandería"
+            }
+          }
+        }
+      },
+      "artwork.prompt.ocean.2": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "an empty pool at the end of summer"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "una piscina vacía al final del verano"
+            }
+          }
+        }
+      },
+      "artwork.prompt.ocean.3": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "a diving board above still water"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "un trampolín sobre agua quieta"
+            }
+          }
+        }
+      },
+      "artwork.prompt.retro.2": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "a cassette left on a dashboard"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "una cinta de casete sobre un salpicadero"
+            }
+          }
+        }
+      },
+      "artwork.prompt.retro.3": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "a solitary diner booth"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "un reservado vacío de una cafetería"
+            }
+          }
+        }
+      },
+      "artwork.prompt.space.2": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "a rust-red moon rising"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "una luna rojo óxido saliendo"
+            }
+          }
+        }
+      },
+      "artwork.prompt.space.3": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "a satellite dish at night"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "una antena parabólica de noche"
+            }
+          }
+        }
+      },
+      "artwork.prompt.nature.2": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "one cypress on a hillside"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "un ciprés solitario en una ladera"
+            }
+          }
+        }
+      },
+      "artwork.prompt.nature.3": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "a bent palm against the sky"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "una palmera inclinada contra el cielo"
+            }
+          }
+        }
+      },
+      "artwork.prompt.animals.2": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "a fox disappearing into tall grass"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "un zorro perdiéndose entre hierba alta"
+            }
+          }
+        }
+      },
+      "artwork.prompt.animals.3": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "a horse in an empty field"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "un caballo en un campo vacío"
+            }
+          }
+        }
+      },
+      "artwork.prompt.abstract.2": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "a red disc on lapis paper"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "un disco rojo sobre papel azul lapislázuli"
+            }
+          }
+        }
+      },
+      "artwork.prompt.abstract.3": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "one fold in a sheet of chrome"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "un pliegue en una lámina de cromo"
+            }
+          }
+        }
+      },
+      "icloud.toggle": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Sync with iCloud"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Sincronizar con iCloud"
+            }
+          }
+        }
+      },
+      "icloud.description": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Keep collections, notes and calendar events up to date across your devices. Alarm permissions are set on each device."
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Mantén al día tus colecciones, notas y eventos entre dispositivos. Los permisos de alarma se configuran en cada dispositivo."
+            }
+          }
+        }
+      },
+      "icloud.updated": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Synced at %@"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Sincronizado a las %@"
+            }
+          }
+        }
+      },
+      "icloud.failed": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "iCloud sync couldn’t finish. Your changes are saved here."
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "La sincronización con iCloud no ha terminado. Tus cambios están guardados en este dispositivo."
+            }
+          }
+        }
+      },
+      "icloud.noAccount": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "To sync, sign in to iCloud in system settings."
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Para sincronizar, inicia sesión en iCloud desde los ajustes del sistema."
+            }
+          }
+        }
+      },
+      "icloud.accountChanged": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Sync is paused. Return to the iCloud account you first connected to this library."
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "La sincronización está en pausa. Vuelve a la cuenta de iCloud que vinculaste a esta biblioteca."
+            }
+          }
+        }
+      },
+      "icloud.zoneMissing": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Blue couldn’t find its iCloud library. Your local library is safe."
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Blue no ha encontrado su biblioteca en iCloud. Conservas tu biblioteca local."
+            }
+          }
+        }
+      },
     "settings.transfer": {
       "extractionState": "manual",
       "localizations": {
@@ -126,13 +602,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A vinyl record and a glass of orange soda"
+            "value": "A black vinyl record"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un vinilo y un vaso de refresco de naranja"
+            "value": "Un disco de vinilo negro"
           }
         }
       }
@@ -143,13 +619,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A lighthouse above a rolling sea"
+            "value": "A distant lighthouse"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un faro sobre un mar agitado"
+            "value": "Un faro lejano"
           }
         }
       }
@@ -160,13 +636,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A golden tower above a sea of clouds"
+            "value": "A lone stone tower"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una torre dorada sobre un mar de nubes"
+            "value": "Una torre de piedra solitaria"
           }
         }
       }
@@ -1648,6 +2124,42 @@
             "value": "¿Eliminar esta colección y sus elementos?"
           }
         }
+      }
+    },
+    "privacy.collection": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Private collection" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Colección privada" } }
+      }
+    },
+    "privacy.export": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Export non-private data" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Exportar datos no privados" } }
+      }
+    },
+    "privacy.make": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Make private" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Marcar como privado" } }
+      }
+    },
+    "privacy.note": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Private note" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Nota privada" } }
+      }
+    },
+    "privacy.remove": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Remove privacy cover" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Quitar ocultación" } }
+      }
+    },
+    "privacy.reveal": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Show content" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Mostrar contenido" } }
       }
     },
     "record.sources": {
@@ -6218,13 +6730,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Flowing blue shapes and light"
+            "value": "A semicircle of faded ink"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Formas azules fluidas y luz"
+            "value": "Un semicírculo de tinta desvaída"
           }
         }
       }
@@ -6235,13 +6747,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A misty forest with soft light"
+            "value": "A solitary pine tree"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un bosque con niebla y luz suave"
+            "value": "Un pino solitario"
           }
         }
       }
@@ -6252,13 +6764,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A small moon above blue mountains"
+            "value": "A small crescent moon"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una luna pequeña sobre montañas azules"
+            "value": "Una luna creciente pequeña"
           }
         }
       }
@@ -6269,13 +6781,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A colorful lion"
+            "value": "A hare in profile"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un león lleno de color"
+            "value": "Una liebre de perfil"
           }
         }
       }
@@ -6286,13 +6798,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A city at night reflected in water"
+            "value": "An old streetlamp"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una ciudad nocturna reflejada en el agua"
+            "value": "Una farola antigua"
           }
         }
       }

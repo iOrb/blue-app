@@ -87,13 +87,135 @@ private struct BlueSheet<Content: View>: View {
         )
         .presentationDragIndicator(.hidden)
         .presentationBackgroundInteraction(.disabled)
-        .presentationBackground(
-            style == .settings && !reduceTransparency ? AnyShapeStyle(.thinMaterial) : AnyShapeStyle(surface)
-        )
+        .presentationBackground {
+            if style == .settings && !reduceTransparency {
+                Color(uiColor: .systemBackground).opacity(0.12)
+                    .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+            } else {
+                surface
+            }
+        }
         .presentationCornerRadius(30)
         .accessibilityAction(.escape, close)
     }
 }
+
+#if targetEnvironment(macCatalyst)
+    @MainActor
+    @Observable
+    private final class MacSheetPresenter {
+        struct Entry: Identifiable {
+            let id: UUID
+            let content: AnyView
+        }
+
+        private(set) var entries: [Entry] = []
+
+        func present(id: UUID, content: AnyView) {
+            guard !entries.contains(where: { $0.id == id }) else { return }
+            entries.append(Entry(id: id, content: content))
+        }
+
+        func dismiss(id: UUID) {
+            entries.removeAll { $0.id == id }
+        }
+    }
+
+    struct MacSheetHost: ViewModifier {
+        @State private var presenter = MacSheetPresenter()
+
+        func body(content: Content) -> some View {
+            content
+                .allowsHitTesting(presenter.entries.isEmpty)
+                .accessibilityHidden(!presenter.entries.isEmpty)
+                .overlay {
+                    ForEach(presenter.entries) { entry in
+                        let foremost = entry.id == presenter.entries.last?.id
+                        entry.content
+                            .allowsHitTesting(foremost)
+                            .accessibilityHidden(!foremost)
+                            .transition(.opacity)
+                    }
+                }
+                .environment(presenter)
+        }
+    }
+
+    private struct MacSheetRegistration<Panel: View>: ViewModifier {
+        @Binding var isPresented: Bool
+        var onDismiss: (() -> Void)?
+        var panel: () -> Panel
+        @State private var id = UUID()
+        @Environment(MacSheetPresenter.self) private var presenter
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        func body(content: Content) -> some View {
+            content
+                .onChange(of: isPresented, initial: true) { wasPresented, presented in
+                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) {
+                        if presented {
+                            presenter.present(id: id, content: AnyView(panel()))
+                        } else {
+                            presenter.dismiss(id: id)
+                        }
+                    }
+                    if wasPresented && !presented { onDismiss?() }
+                }
+                .onDisappear { presenter.dismiss(id: id) }
+        }
+    }
+
+    private struct MacBlueSheet<Content: View>: View {
+        let title: String
+        let ownHeader: Bool
+        let initialHeight: CGFloat
+        let style: BlueSheetStyle
+        let close: @MainActor () -> Void
+        @ViewBuilder var content: () -> Content
+        @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+        @Environment(\.colorScheme) private var colorScheme
+        @State private var measuredHeight: CGFloat = 0
+
+        private var surface: Color {
+            colorScheme == .dark ? Color(white: 0.12) : Color(uiColor: .systemBackground)
+        }
+
+        var body: some View {
+            GeometryReader { geometry in
+                let limit = max(1, geometry.size.height - 24)
+                let height = style == .detail ? limit : min(limit, max(initialHeight, measuredHeight + 60))
+                ZStack(alignment: .bottom) {
+                    Color.black.opacity(colorScheme == .dark ? 0.32 : 0.18)
+                        .ignoresSafeArea()
+                        .onTapGesture(perform: close)
+                        .accessibilityHidden(true)
+                    VStack(spacing: 0) {
+                        if !ownHeader {
+                            BlueSheetHeader(title: title, close: close) { EmptyView() }
+                        }
+                        content().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    }
+                    .frame(width: min(560, max(1, geometry.size.width - 24)), height: height)
+                    .background {
+                        let shape = RoundedRectangle(cornerRadius: 28)
+                        if style == .settings && !reduceTransparency {
+                            shape.fill(.regularMaterial)
+                        } else {
+                            shape.fill(surface)
+                        }
+                    }
+                    .clipShape(.rect(cornerRadius: 28))
+                    .padding(.bottom, 8)
+                    .environment(\.blueSheetSurface, surface)
+                    .environment(\.blueSheetDismiss, close)
+                    .accessibilityAddTraits(.isModal)
+                    .accessibilityAction(.escape, close)
+                }
+            }
+            .onPreferenceChange(BlueSheetHeight.self) { measuredHeight = $0 }
+        }
+    }
+#endif
 
 extension View {
     func blueSheet<Content: View>(
@@ -102,13 +224,22 @@ extension View {
         onDismiss: (() -> Void)? = nil,
         @ViewBuilder content: @escaping () -> Content
     ) -> some View {
-        sheet(isPresented: isPresented, onDismiss: onDismiss) {
-            BlueSheet(
-                title: title, ownHeader: ownHeader, initialHeight: initialHeight, allowsExpansion: allowsExpansion,
-                style: style,
-                close: { isPresented.wrappedValue = false }, content: content
-            )
-        }
+        #if targetEnvironment(macCatalyst)
+            modifier(
+                MacSheetRegistration(isPresented: isPresented, onDismiss: onDismiss) {
+                    MacBlueSheet(
+                        title: title, ownHeader: ownHeader, initialHeight: initialHeight, style: style,
+                        close: { isPresented.wrappedValue = false }, content: content)
+                })
+        #else
+            sheet(isPresented: isPresented, onDismiss: onDismiss) {
+                BlueSheet(
+                    title: title, ownHeader: ownHeader, initialHeight: initialHeight, allowsExpansion: allowsExpansion,
+                    style: style,
+                    close: { isPresented.wrappedValue = false }, content: content
+                )
+            }
+        #endif
     }
 
     // Measure the intrinsic content inside a scroll view, independently of the current detent.
@@ -314,5 +445,56 @@ struct PlainNoteBody: View {
                 .lineLimit(minimumLines...1000).font(.subheadline).frame(maxWidth: .infinity, alignment: .topLeading)
                 .focused($focused).accessibilityIdentifier(identifier)
         }
+    }
+}
+
+struct PrivacyMenuButton: View {
+    let isPrivate: Bool
+    let action: () -> Void
+    @Environment(Localizer.self) private var l
+
+    var body: some View {
+        Button(action: action) {
+            Label(l(isPrivate ? "privacy.remove" : "privacy.make"), systemImage: isPrivate ? "lock.open" : "lock")
+        }.accessibilityIdentifier("togglePrivacy")
+    }
+}
+
+struct PrivateContentCover: View {
+    enum Kind { case collection, note }
+    let kind: Kind
+    let reveal: () -> Void
+    @Environment(Localizer.self) private var l
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            message
+            ScrollView { message }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            RadialGradient(
+                colors: [.blue.opacity(0.12), .clear], center: .center, startRadius: 0, endRadius: 250
+            ).allowsHitTesting(false)
+        }
+    }
+
+    private var message: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 28, weight: .medium))
+                .foregroundStyle(.blue)
+                .frame(width: 72, height: 72)
+                .background(.blue.opacity(0.12), in: Circle())
+                .accessibilityHidden(true)
+            Text(l(kind == .collection ? "privacy.collection" : "privacy.note"))
+                .font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            Button(action: reveal) {
+                Label(l("privacy.reveal"), systemImage: "eye")
+                    .frame(minHeight: 36)
+            }
+            .buttonStyle(.glassProminent).tint(.blue)
+            .accessibilityIdentifier("revealPrivateContent")
+        }.multilineTextAlignment(.center).padding(24)
     }
 }

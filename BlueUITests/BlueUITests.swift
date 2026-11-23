@@ -251,6 +251,124 @@ final class BlueUITests: XCTestCase {
         XCTAssertTrue(title.waitForNonExistence(timeout: 5))
     }
 
+    @MainActor func testCollectionCoverFadesAndHeaderSettlesWithScroll() {
+        let app = launch(arguments: ["--test-collection-cover", "--test-scroll-cover"])
+        if app.frame.width < 400 {
+            spanish(app)
+            app.buttons["settingsButton"].tap()
+            let appearance = app.segmentedControls["appearancePicker"]
+            for _ in 0..<4 where !appearance.isHittable { app.swipeUp() }
+            appearance.buttons["Oscuro"].tap()
+            app.buttons["closeSheet"].tap()
+        }
+        app.buttons["collection-Cover preview"].tap()
+        let title = app.textFields["collectionTitle"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        let cover = app.buttons["collectionCover"]
+        let back = app.buttons["collectionBack"]
+        let options = app.buttons["collectionOptions"]
+        let originalCover = cover.frame
+        let originalBack = back.frame
+        let originalOptions = options.frame
+        XCTAssertEqual(originalCover.minY, app.frame.minY, accuracy: 2)
+        XCTAssertEqual(originalCover.width, app.frame.width, accuracy: 2)
+        XCTAssertLessThan(title.frame.minY, originalCover.maxY)
+        XCTAssertGreaterThanOrEqual(title.frame.minY, originalCover.maxY - 30)
+
+        let headerPoint = CGPoint(x: 8, y: back.frame.midY)
+        let exposed = color(app.screenshot(), at: headerPoint)
+        screenshot(app, "collection-opening-cover")
+        let initiallyVisible = app.buttons["row-Cover item 01"]
+        XCTAssertTrue(initiallyVisible.isHittable)
+        screenshot(app, "collection-left-indicators")
+        app.swipeUp(velocity: .fast)
+        XCTAssertFalse(title.isHittable)
+        XCTAssertEqual(back.frame, originalBack)
+        XCTAssertEqual(options.frame, originalOptions)
+        let scrolled = app.screenshot()
+        let settled = color(scrolled, at: headerPoint)
+        let surface = color(scrolled, at: CGPoint(x: 8, y: back.frame.maxY + 12))
+        XCTAssertEqual(settled, surface)
+        XCTAssertNotEqual(settled, exposed)
+        screenshot(app, "collection-settled-header")
+        for _ in 0..<4 where !cover.isHittable || abs(cover.frame.minY - originalCover.minY) > 2 {
+            app.swipeDown(velocity: .fast)
+        }
+        XCTAssertEqual(cover.frame.minY, originalCover.minY, accuracy: 2)
+        XCTAssertEqual(color(app.screenshot(), at: headerPoint), exposed)
+        screenshot(app, "collection-cover-return")
+    }
+
+    @MainActor private func color(_ screenshot: XCUIScreenshot, at point: CGPoint) -> [UInt8] {
+        let image = screenshot.image
+        let scale = image.scale
+        let rect = CGRect(x: Int(point.x * scale), y: Int(point.y * scale), width: 1, height: 1)
+        guard let pixel = image.cgImage?.cropping(to: rect) else { return [] }
+        var rgba = [UInt8](repeating: 0, count: 4)
+        rgba.withUnsafeMutableBytes { buffer in
+            let context = CGContext(
+                data: buffer.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            context?.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        return rgba
+    }
+
+    @MainActor func testPrivateCollectionAndNoteRequireRevealAfterReopening() {
+        let app = launch(arguments: ["--test-collection-cover", "--test-scroll-cover", "--test-record-links"])
+        if app.frame.width < 400 { spanish(app) }
+        let collection = app.buttons["collection-Cover preview"]
+        let cover = app.buttons["collectionCover"]
+        let reveal = app.buttons["revealPrivateContent"]
+        collection.tap()
+        XCTAssertTrue(cover.waitForExistence(timeout: 5))
+        app.buttons["collectionOptions"].tap()
+        app.buttons["togglePrivacy"].tap()
+        XCTAssertTrue(reveal.waitForExistence(timeout: 5))
+        XCTAssertFalse(cover.exists)
+        XCTAssertFalse(app.buttons["row-Cover item 01"].exists)
+        screenshot(app, "private-collection")
+        reveal.tap()
+        XCTAssertTrue(cover.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["row-Cover item 01"].exists)
+        app.buttons["collectionBack"].tap()
+        collection.tap()
+        XCTAssertTrue(reveal.waitForExistence(timeout: 5))
+        XCTAssertFalse(cover.exists)
+
+        tab(.notes, in: app).tap()
+        let note = app.buttons["note-Film club"]
+        note.tap()
+        let noteTitle = app.textFields["noteTitle"]
+        XCTAssertTrue(noteTitle.waitForExistence(timeout: 5))
+        app.buttons["noteOptions"].tap()
+        app.buttons["togglePrivacy"].tap()
+        XCTAssertTrue(reveal.waitForExistence(timeout: 5))
+        XCTAssertFalse(noteTitle.exists)
+        XCTAssertFalse(
+            app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Meeting on Friday")).firstMatch.exists)
+        screenshot(app, "private-note")
+        reveal.tap()
+        XCTAssertTrue(noteTitle.waitForExistence(timeout: 5))
+        XCTAssertEqual(noteTitle.value as? String, "Film club")
+        app.buttons["noteBack"].tap()
+        note.tap()
+        XCTAssertTrue(reveal.waitForExistence(timeout: 5))
+        XCTAssertFalse(noteTitle.exists)
+        app.terminate()
+
+        let reopened = launch(reset: false)
+        reopened.buttons["collection-Cover preview"].tap()
+        XCTAssertTrue(reopened.buttons["revealPrivateContent"].waitForExistence(timeout: 5))
+        XCTAssertFalse(reopened.buttons["collectionCover"].exists)
+        tab(.notes, in: reopened).tap()
+        reopened.buttons["note-Film club"].tap()
+        XCTAssertTrue(reopened.buttons["revealPrivateContent"].waitForExistence(timeout: 5))
+        reopened.buttons["noteOptions"].tap()
+        reopened.buttons["togglePrivacy"].tap()
+        XCTAssertTrue(reopened.textFields["noteTitle"].waitForExistence(timeout: 5))
+    }
+
     @MainActor func testCollectionCoverAndIconMenu() {
         let app = launch(arguments: ["--test-collection-cover"])
         let row = app.buttons["collection-Cover preview"]
@@ -272,11 +390,13 @@ final class BlueUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         screenshot(app, "collection-cover-picker")
         app.segmentedControls["artworkMode"].buttons["AI"].tap()
-        let subject = app.descendants(matching: .any)["artworkSubject"].firstMatch
+        app.buttons["coverTheme-fantasy"].tap()
+        let subject = app.buttons["artworkSubject"]
         XCTAssertTrue(subject.waitForExistence(timeout: 5))
-        XCTAssertTrue((subject.value as? String)?.contains("golden tower") == true)
+        XCTAssertTrue((subject.value as? String)?.contains("stone tower") == true)
+        app.buttons["coverThemes"].tap()
         app.buttons["coverTheme-space"].tap()
-        XCTAssertFalse((subject.value as? String)?.contains("golden tower") == true)
+        XCTAssertFalse((subject.value as? String)?.contains("stone tower") == true)
         XCTAssertTrue(app.descendants(matching: .any)["coverAtmosphere"].firstMatch.exists)
         XCTAssertTrue(app.buttons["useCoverTheme"].exists)
         screenshot(app, "collection-ai-cover-picker")
@@ -291,6 +411,34 @@ final class BlueUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, "star")
         app.buttons["closeSheet"].tap()
+    }
+
+    @MainActor func testOfflineCoverGenerationDraft() {
+        let app = launch(arguments: ["--test-collection-cover", "--test-cover-generation"])
+        app.buttons["collection-Cover preview"].tap()
+        app.buttons["collectionCover"].tap()
+        app.segmentedControls["artworkMode"].buttons["AI"].tap()
+        app.buttons["coverTheme-fantasy"].tap()
+        app.buttons["artworkSubject"].tap()
+        let arch = app.buttons["coverChoice-artwork.prompt.fantasy.2"]
+        XCTAssertTrue(arch.waitForExistence(timeout: 5))
+        arch.tap()
+        XCTAssertEqual(app.buttons["artworkSubject"].value as? String, "an abandoned marble arch")
+        app.buttons["coverAtmosphere"].tap()
+        let sun = app.buttons["coverChoice-sun"]
+        if !sun.isHittable { app.swipeUp() }
+        sun.tap()
+        let generate = app.buttons["generateCover"]
+        if !generate.isHittable { app.swipeUp() }
+        generate.tap()
+        let second = app.buttons["coverVariant-2"]
+        if !second.isHittable { app.swipeUp() }
+        XCTAssertTrue(second.waitForExistence(timeout: 5))
+        second.tap()
+        XCTAssertTrue(second.isSelected)
+        screenshot(app, "collection-cover-variants")
+        app.buttons["saveCollectionArtwork"].tap()
+        XCTAssertTrue(app.buttons["collectionCover"].waitForExistence(timeout: 5))
     }
 
     @MainActor func testSpanishCoverGallery() {
@@ -541,10 +689,21 @@ final class BlueUITests: XCTestCase {
         XCTAssertTrue(picker.isHittable)
         XCTAssertTrue(app.staticTexts["Theme"].exists)
         XCTAssertEqual(picker.buttons.count, 3)
+        let close = app.buttons["closeSheet"]
+        let surface = CGPoint(x: close.frame.maxX + 18, y: close.frame.midY)
+        picker.buttons["Light"].tap()
+        XCTAssertTrue(picker.buttons["Light"].isSelected)
+        let light = color(app.screenshot(), at: surface)
+        screenshot(app, "appearance-glass-light")
         picker.buttons["Dark"].tap()
         XCTAssertTrue(picker.waitForExistence(timeout: 5))
         XCTAssertTrue(picker.buttons["Dark"].isSelected)
-        screenshot(app, "appearance-dark")
+        XCTAssertEqual(light.count, 4)
+        let dark = color(app.screenshot(), at: surface)
+        XCTAssertEqual(dark.count, 4)
+        XCTAssertGreaterThan(
+            light.prefix(3).map(Int.init).reduce(0, +) - dark.prefix(3).map(Int.init).reduce(0, +), 220)
+        screenshot(app, "appearance-glass-dark")
         picker.buttons["System"].tap()
         XCTAssertTrue(picker.buttons["System"].isSelected)
     }
@@ -883,7 +1042,15 @@ final class BlueUITests: XCTestCase {
         XCTAssertLessThanOrEqual(artwork.frame.maxY, name.frame.minY)
         let favorite = editor.buttons.matching(NSPredicate(format: "label IN %@", ["Favorite", "Favorito"])).firstMatch
         let area = favorite.frame
-        XCTAssertGreaterThanOrEqual(area.width, 44)
+        let watched = editor.buttons["option-status-watched"]
+        let rating = editor.buttons["property-rating"]
+        XCTAssertGreaterThanOrEqual(area.width, 66)
+        XCTAssertEqual(watched.frame.width, area.width, accuracy: 1)
+        XCTAssertEqual(rating.frame.width, area.width, accuracy: 1)
+        XCTAssertEqual(watched.frame.midY, area.midY, accuracy: 1)
+        XCTAssertEqual(watched.frame.midX, name.frame.midX, accuracy: 1)
+        XCTAssertLessThan(name.frame.maxY, area.minY)
+        XCTAssertEqual((area.midX + rating.frame.midX) / 2, name.frame.midX, accuracy: 1)
         let initial = favorite.isSelected
         favorite.tap()
         XCTAssertEqual(favorite.isSelected, !initial)

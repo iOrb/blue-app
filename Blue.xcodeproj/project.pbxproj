@@ -11,6 +11,7 @@
 		0A1BE5D1A979D4180C3A8A80 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 0B3681004C0DEA3B997236E7 /* PrivacyInfo.xcprivacy */; };
 		0CEF1B98C63E6A1A47FEA229 /* DriveSnapshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8BB0159A447FBFCB289866D /* DriveSnapshotTests.swift */; };
 		0E7A0872B3FB6FCD124C68BF /* CalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F643285646A07D38EA970C1 /* CalendarView.swift */; };
+		154A8EBAF28311B0312490B5 /* LibrarySyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A297C48ECFE3160B3D52DAC8 /* LibrarySyncTests.swift */; };
 		15BEBC2768C89832ED8CC1C9 /* CollectionArtworkEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C05B68FF4D9B8A60CFE1C29 /* CollectionArtworkEditor.swift */; };
 		1741892558ECAD8CB93D228A /* DriveBackupServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4FDAB9E7E5B361FAC439AC5 /* DriveBackupServiceTests.swift */; };
 		1A241062EC1B2B52D5F44836 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0554ECD8B6F39287C178C34E /* Assets.xcassets */; };
@@ -31,6 +32,7 @@
 		3BF1832E1AF47EAC1113F092 /* BlueUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1908AF172EB293FBF4A29242 /* BlueUITests.swift */; };
 		449925154DB19F71D1A53C09 /* ModifyCollectionTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = C084DA7EBBA953DC679BF0EC /* ModifyCollectionTool.swift */; };
 		458ABADF751DCF405E225B08 /* PerformanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79BD415E7A8F88FA8F06286C /* PerformanceTests.swift */; };
+		4721E84D972764C445E3BB6E /* LibrarySyncJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0654DAF49EBE98C6C8533565 /* LibrarySyncJournal.swift */; };
 		4B53F7C03399C362E9CEFF31 /* SemanticLibraryTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 803DF87F93CE31A002528910 /* SemanticLibraryTools.swift */; };
 		4BA2ECB3F94C1380B2273786 /* DriveSnapshotEnvelope.swift in Sources */ = {isa = PBXBuildFile; fileRef = C713D7695F0818C924DDD10E /* DriveSnapshotEnvelope.swift */; };
 		4C8F5F3D2EF851B356C15CC8 /* AlarmService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E7FC0515689CDC72BFF662C /* AlarmService.swift */; };
@@ -52,6 +54,7 @@
 		A7CE925B9484C1D39F8F733D /* GoogleOAuthRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B5C3D5388C9479CF3E8612F /* GoogleOAuthRequest.swift */; };
 		A9B7A236704ADA484B7ECA7B /* NoteEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2C7E3070C4B1477715AFBF4 /* NoteEditor.swift */; };
 		AFFB5F834D423A1603A9F0C2 /* VoiceOrb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26FF57C329D5CF8296618E75 /* VoiceOrb.swift */; };
+		B2A1EA288E7380F90084BEEC /* LibraryCloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43536CCE95B5ECEE0A2E3229 /* LibraryCloudSync.swift */; };
 		B31C1F3092D29772191677D6 /* RealBridgeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EA88EE3DE776ACB089C1F6E /* RealBridgeUITests.swift */; };
 		B74AB4A331FC2757975D8BCE /* BlueApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0623956596C9BD04E930A9F /* BlueApp.swift */; };
 		BA3EB565C6D913B4C9E55DC8 /* EncryptedBackupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44AE1B9355EB9EA9BE320B85 /* EncryptedBackupTests.swift */; };
@@ -93,6 +96,7 @@
 		0263BBCF85CF0BE676B2E56E /* DriveUploadFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveUploadFlowTests.swift; sourceTree = "<group>"; };
 		0551322A2F8D561F0AC28911 /* GoogleDriveBackupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleDriveBackupTests.swift; sourceTree = "<group>"; };
 		0554ECD8B6F39287C178C34E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		0654DAF49EBE98C6C8533565 /* LibrarySyncJournal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibrarySyncJournal.swift; sourceTree = "<group>"; };
 		070A9DD3645DAD5D0DF6A7E5 /* Blue.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Blue.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		0B3681004C0DEA3B997236E7 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		0D2EB28AB5976FBC887F5663 /* AgentMultiTaskTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentMultiTaskTests.swift; sourceTree = "<group>"; };
@@ -114,6 +118,7 @@
 		3FF0D2F8B5446A5C8451EE7F /* EncryptedBackup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncryptedBackup.swift; sourceTree = "<group>"; };
 		4017A724C2413B40AEDBD26F /* GoogleOAuthRequestTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleOAuthRequestTests.swift; sourceTree = "<group>"; };
 		42891ECBB1093F88FBA6CC98 /* SavedWebLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedWebLink.swift; sourceTree = "<group>"; };
+		43536CCE95B5ECEE0A2E3229 /* LibraryCloudSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryCloudSync.swift; sourceTree = "<group>"; };
 		437CB561DFBA1EDC1FD1CCCE /* BlueSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlueSheet.swift; sourceTree = "<group>"; };
 		44AE1B9355EB9EA9BE320B85 /* EncryptedBackupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncryptedBackupTests.swift; sourceTree = "<group>"; };
 		4664DAAB91A16ADCD9C31BAC /* VoiceProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceProtocol.swift; sourceTree = "<group>"; };
@@ -137,6 +142,7 @@
 		99E9C8095E27E71BC51C25C5 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		9EA88EE3DE776ACB089C1F6E /* RealBridgeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealBridgeUITests.swift; sourceTree = "<group>"; };
 		A0623956596C9BD04E930A9F /* BlueApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlueApp.swift; sourceTree = "<group>"; };
+		A297C48ECFE3160B3D52DAC8 /* LibrarySyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibrarySyncTests.swift; sourceTree = "<group>"; };
 		A8BB0159A447FBFCB289866D /* DriveSnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveSnapshotTests.swift; sourceTree = "<group>"; };
 		AA44D3AE4FDEC6C8F015307E /* LocalAssistant.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalAssistant.swift; sourceTree = "<group>"; };
 		AEEEAAF94A02BF91A5000248 /* LiveVoiceService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveVoiceService.swift; sourceTree = "<group>"; };
@@ -214,6 +220,7 @@
 			isa = PBXGroup;
 			children = (
 				59DEEFA3DD55CA2AB97741B3 /* LibraryStore.swift */,
+				0654DAF49EBE98C6C8533565 /* LibrarySyncJournal.swift */,
 			);
 			path = Data;
 			sourceTree = "<group>";
@@ -249,6 +256,7 @@
 				0551322A2F8D561F0AC28911 /* GoogleDriveBackupTests.swift */,
 				C71EDD3B264F4B6E0C33AA32 /* GoogleDriveTokenTests.swift */,
 				4017A724C2413B40AEDBD26F /* GoogleOAuthRequestTests.swift */,
+				A297C48ECFE3160B3D52DAC8 /* LibrarySyncTests.swift */,
 				84023198C189DB87771BA818 /* PerformanceTests.swift */,
 				7B878BFFAA550726E37371C7 /* RealModelTests.swift */,
 				1C740758DE7BBE2C0500C95F /* SemanticLibraryTests.swift */,
@@ -291,6 +299,7 @@
 				6B19D2C0DF6E8E30D6BB4DD1 /* GoogleDriveBackupClient.swift */,
 				628C7E5E912EC6CA76474519 /* GoogleDriveConnection.swift */,
 				8B5C3D5388C9479CF3E8612F /* GoogleOAuthRequest.swift */,
+				43536CCE95B5ECEE0A2E3229 /* LibraryCloudSync.swift */,
 				AEEEAAF94A02BF91A5000248 /* LiveVoiceService.swift */,
 				AA44D3AE4FDEC6C8F015307E /* LocalAssistant.swift */,
 				C084DA7EBBA953DC679BF0EC /* ModifyCollectionTool.swift */,
@@ -501,6 +510,7 @@
 				CDD220D0C2978F2DC7264260 /* GoogleDriveBackupTests.swift in Sources */,
 				A5F025E1F1CFD947C2BC8F47 /* GoogleDriveTokenTests.swift in Sources */,
 				F40902E4B0FFD7631E47E2B2 /* GoogleOAuthRequestTests.swift in Sources */,
+				154A8EBAF28311B0312490B5 /* LibrarySyncTests.swift in Sources */,
 				D38723C96BB35BF1D41A2C9D /* PerformanceTests.swift in Sources */,
 				8B9DAAF16BF6D1AD30CF760C /* RealModelTests.swift in Sources */,
 				7D09CF1EABBAD01AF940F996 /* SemanticLibraryTests.swift in Sources */,
@@ -534,7 +544,9 @@
 				F1E60E24EDD354D4B9B5C69B /* GoogleDriveBackupClient.swift in Sources */,
 				9BFA260D4A0B1BC92C4C370B /* GoogleDriveConnection.swift in Sources */,
 				A7CE925B9484C1D39F8F733D /* GoogleOAuthRequest.swift in Sources */,
+				B2A1EA288E7380F90084BEEC /* LibraryCloudSync.swift in Sources */,
 				3663C5FA10E15470797872B2 /* LibraryStore.swift in Sources */,
+				4721E84D972764C445E3BB6E /* LibrarySyncJournal.swift in Sources */,
 				BB4922A32527F5E8B72FFE82 /* LibraryView.swift in Sources */,
 				1C08711516C2928F202A3ED4 /* LiveVoiceService.swift in Sources */,
 				5A1773A6769DE66A65CD2C0D /* LocalAssistant.swift in Sources */,
@@ -587,7 +599,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Blue/Resources/iOS.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Blue/Resources/Mac.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
 				INFOPLIST_FILE = Blue/Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -595,7 +610,9 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = app.iorb.blue.ios;
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = 1;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Cloud;
 		};
@@ -620,6 +637,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				BLUE_APS_ENVIRONMENT = development;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
@@ -710,7 +728,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Blue/Resources/iOS.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Blue/Resources/Mac.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
 				INFOPLIST_FILE = Blue/Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -718,7 +739,9 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = app.iorb.blue.ios;
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = 1;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
 		};
@@ -726,6 +749,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				BLUE_APS_ENVIRONMENT = production;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
@@ -791,6 +815,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				BLUE_APS_ENVIRONMENT = development;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
@@ -898,7 +923,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Blue/Resources/iOS.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Blue/Resources/Mac.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
 				INFOPLIST_FILE = Blue/Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -906,7 +934,9 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = app.iorb.blue.ios;
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = 1;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
 		};

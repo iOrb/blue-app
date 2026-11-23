@@ -95,6 +95,7 @@ struct Collection: Codable, Hashable, Identifiable, Sendable {
     var createdAt = Date()
     var pinned: Bool?
     var artwork: CollectionArtwork?
+    var isPrivate: Bool?
 }
 
 struct CollectionArtwork: Codable, Hashable, Identifiable, Sendable {
@@ -161,6 +162,7 @@ struct Note: Codable, Hashable, Identifiable, Sendable {
     var markdown: LocalText
     var favorite: Bool?
     var pinned: Bool?
+    var isPrivate: Bool?
     var revision = 0
     var updatedAt = Date()
 }

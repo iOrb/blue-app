@@ -63,3 +63,13 @@ Blue 1.0.0 (8) is available to Blue Internal. App Store Connect showed Testing o
 Blue 1.0.0 (9) was uploaded for internal TestFlight on 19 November 2026. The upload receipt confirms Apple is processing the package. Personal import files are distributed separately through the private Files import. A new version upgrades existing record titles in place.
 
 Blue 1.0.0 (10) is available to Blue Internal. App Store Connect showed Testing on 19 November 2026. It includes full-width collection artwork, compact record details with complete links, static settings sections, glass text input and an audio-reactive sphere.
+
+Xcode uploaded Blue 1.0.0 (11) to internal TestFlight on 20 November 2026. It includes the eight nostalgic cover presets, the new image generation style, the scrolling collection header, private notes and collections, and the left-aligned item indicators. App Store Connect requires a fresh browser sign-in to verify tester availability.
+
+## Mac and iCloud
+
+Run `scripts/run-mac.sh` from the repository root for a local Mac Catalyst build. The preview has a separate bundle identifier and library. It runs without Apple sign-in. `scripts/run-mac.sh --uitest --test-collection-cover --test-cover-generation` opens the test library and enables the offline cover variants. Run `scripts/run.sh` to open the standard local iPhone simulator.
+
+The signed Mac and iPhone targets keep `app.iorb.blue.ios` and use `iCloud.app.iorb.blue`. Apple-managed signing must include CloudKit and Push Notifications. For a signed Mac development build, use `xcodebuild -project Blue.xcodeproj -scheme Blue -configuration Debug -destination 'platform=macOS,variant=Mac Catalyst,arch=arm64' -allowProvisioningUpdates build`. For an unregistered development Mac, Xcode must also register the Mac with the existing Apple Developer team.
+
+Verify CloudKit development with the signed Debug Mac executable using `--verify-icloud-sync`. It creates two temporary clients in an isolated private zone and removes the fixture zone on completion. Deploy the CloudKit schema to Production from CloudKit Console before sharing a TestFlight build with sync. TestFlight uses Production. Use a Mac build exported for the same CloudKit environment to verify real cross-device edits and deletion. [Apple's schema deployment guide](https://developer.apple.com/documentation/cloudkit/deploying-an-icloud-container-s-schema)

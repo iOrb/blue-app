@@ -6,6 +6,7 @@ struct NoteEditor: View {
     @Environment(NavigationState.self) private var navigation
     @Environment(Localizer.self) private var l
     @Environment(\.dismiss) private var dismiss
+    @State private var revealed = false
     @State private var draft: Note?
     @State private var title = ""
     @State private var markdown = ""
@@ -13,6 +14,10 @@ struct NoteEditor: View {
     @FocusState private var focus: Field?
     private enum Field { case title, body }
     private func focusBody() { focus = .body }
+    private var savedNote: Note? {
+        store.state.notes.first { $0.id == (noteID ?? draft?.id) }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -20,40 +25,53 @@ struct NoteEditor: View {
                     .glassEffect(.regular.interactive(), in: Circle())
                     .accessibilityIdentifier("noteBack")
                 Spacer()
+                if let note = savedNote {
+                    Menu {
+                        PrivacyMenuButton(isPrivate: note.isPrivate == true) { togglePrivacy(note) }
+                    } label: {
+                        Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Circle())
+                    }.glassEffect(.regular.interactive(), in: Circle())
+                        .accessibilityLabel(l("options")).accessibilityIdentifier("noteOptions")
+                }
             }.padding(.horizontal, 18)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    TextField(
-                        "",
-                        text: Binding(
-                            get: { title },
-                            set: {
-                                title = $0
-                                save()
-                            })
-                    )
-                    .font(.title3.bold()).focused($focus, equals: .title)
-                    .onSubmit { focus = .body }
-                    .accessibilityLabel(l("title")).accessibilityIdentifier("noteTitle")
-                    ReadableLinkText(text: markdown, isFocused: focus == .body, focus: focusBody) {
+            if savedNote?.isPrivate == true && !revealed {
+                PrivateContentCover(kind: .note) { revealed = true }
+                ErrorLine(key: error)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
                         TextField(
                             "",
                             text: Binding(
-                                get: { markdown },
+                                get: { title },
                                 set: {
-                                    markdown = $0
+                                    title = $0
                                     save()
-                                }), axis: .vertical
+                                })
                         )
-                        .lineLimit(8...1000).font(.subheadline).frame(maxWidth: .infinity, alignment: .topLeading)
-                        .focused($focus, equals: .body)
-                        .accessibilityLabel(l("note.markdown")).accessibilityIdentifier("noteBody")
-                    }
-                    ErrorLine(key: error)
-                }.padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 92).frame(
-                    maxWidth: 760, alignment: .leading
-                ).frame(maxWidth: .infinity)
-            }.accessibilityIdentifier("noteEditor").scrollDismissesKeyboard(.interactively)
+                        .font(.title3.bold()).focused($focus, equals: .title)
+                        .onSubmit { focus = .body }
+                        .accessibilityLabel(l("title")).accessibilityIdentifier("noteTitle")
+                        ReadableLinkText(text: markdown, isFocused: focus == .body, focus: focusBody) {
+                            TextField(
+                                "",
+                                text: Binding(
+                                    get: { markdown },
+                                    set: {
+                                        markdown = $0
+                                        save()
+                                    }), axis: .vertical
+                            )
+                            .lineLimit(8...1000).font(.subheadline).frame(maxWidth: .infinity, alignment: .topLeading)
+                            .focused($focus, equals: .body)
+                            .accessibilityLabel(l("note.markdown")).accessibilityIdentifier("noteBody")
+                        }
+                        ErrorLine(key: error)
+                    }.padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 92).frame(
+                        maxWidth: 760, alignment: .leading
+                    ).frame(maxWidth: .infinity)
+                }.accessibilityIdentifier("noteEditor").scrollDismissesKeyboard(.interactively)
+            }
         }.background(Color(uiColor: .systemBackground)).modifier(KeyboardDismissToolbar())
             .navigationBarBackButtonHidden(true).toolbar(.hidden, for: .navigationBar)
             .onAppear {
@@ -73,6 +91,10 @@ struct NoteEditor: View {
                 navigation.unnamedNoteTitle = title
                 navigation.unnamedNoteBody = markdown
             }
+            .onChange(of: savedNote?.isPrivate) { _, _ in
+                focus = nil
+                revealed = false
+            }
             .onChange(of: l.language) { oldLanguage, _ in
                 guard let draft else { return }
                 let previous = Localizer(language: oldLanguage)
@@ -89,6 +111,14 @@ struct NoteEditor: View {
                 markdown = l.text(fresh.markdown)
             }
     }
+    private func togglePrivacy(_ note: Note) {
+        do {
+            try store.toggleNotePrivacy(note.id, expectedRevision: note.revision)
+            draft = store.state.notes.first { $0.id == note.id }
+            error = nil
+        } catch { self.error = (error as? BlueError ?? .saveFailed).key }
+    }
+
     private func save() {
         guard var next = draft, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         if title != l.text(next.title) { next.title = .user(title) }

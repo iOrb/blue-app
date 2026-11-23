@@ -42,17 +42,21 @@ struct CollectionArtworkEditor: View {
     @Environment(NavigationState.self) private var navigation
     @Environment(\.blueSheetDismiss) private var closeSheet
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .body) private var thumbnailSize = 52
     @State private var symbol = "list.bullet"
     @State private var artwork: CollectionArtwork?
     @State private var originalSymbol = "list.bullet"
     @State private var originalArtwork: CollectionArtwork?
     @State private var mode = 0
-    @State private var subject = ""
-    @State private var atmosphere = "dusk"
-    @State private var theme = "fantasy"
-    private let themes = ["fantasy", "space", "nature", "city", "ocean", "retro", "animals", "abstract"]
-    private let atmospheres = ["dusk", "mist", "sun", "moon", "neon"]
+    @State private var theme: CoverTheme?
+    @State private var prompt = CoverPrompt(subject: "", atmosphere: "dusk")
+    @State private var renderedPrompt: CoverPrompt?
+    @State private var stagedTheme: CoverTheme?
+    @State private var choices: CoverChoices?
     @State private var candidates: [CollectionArtwork] = []
+    @State private var customSubject = false
+    @FocusState private var enteringSubject: Bool
     @State private var photo: PhotosPickerItem?
     @State private var hasImageKey = false
     @State private var generating = false
@@ -67,7 +71,9 @@ struct CollectionArtworkEditor: View {
     var body: some View {
         VStack(spacing: 0) {
             BlueSheetHeader(title: l("artwork.title"), close: close) {
-                if changed { BlueDoneButton(action: save).accessibilityIdentifier("saveCollectionArtwork") }
+                if changed && !generating && (mode != 2 || (theme != nil && theme == stagedTheme)) {
+                    BlueDoneButton(action: save).accessibilityIdentifier("saveCollectionArtwork")
+                }
             }
             ScrollView {
                 VStack(spacing: 20) {
@@ -76,9 +82,9 @@ struct CollectionArtworkEditor: View {
                         Text(l("artwork.photo")).tag(1)
                         Text(l("artwork.ai")).tag(2)
                     }.pickerStyle(.segmented).accessibilityIdentifier("artworkMode")
-                    if mode != 2 || (artwork != nil && artwork != originalArtwork) {
+                    if mode != 2 {
                         CollectionArtworkView(
-                            artwork: artwork, symbol: symbol, size: mode == 0 ? 96 : mode == 2 ? 124 : 160
+                            artwork: artwork, symbol: symbol, size: mode == 0 ? 96 : 160
                         )
                         .accessibilityIdentifier("artworkPreview")
                     }
@@ -126,30 +132,19 @@ struct CollectionArtworkEditor: View {
                                 .frame(maxWidth: .infinity, minHeight: 48)
                         }.buttonStyle(BlueRowPress())
                     } else {
-                        coverBuilder
-                        if hasImageKey {
-                            Button(action: generate) {
-                                HStack(spacing: 8) {
-                                    if generating { ProgressView() } else { Image(systemName: "sparkles") }
-                                    Text(l(generating ? "artwork.generating" : "artwork.generate"))
-                                }.frame(maxWidth: .infinity, minHeight: 48)
-                            }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).disabled(
-                                generating || subject.count > 240
-                                    || subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                            Text(l("artwork.privacy")).font(.caption).foregroundStyle(.secondary)
+                        if let theme {
+                            coverStudio(theme)
                         } else {
-                            Button(l("artwork.setup")) {
-                                navigation.artworkRequestsSetup = true
-                                close()
-                            }.buttonStyle(BlueRowPress())
+                            themeGallery
                         }
                     }
                     ErrorLine(key: error)
-                }.padding(.horizontal, 24).padding(.bottom, 20).blueSheetContentSize()
+                }.frame(maxWidth: 480).padding(.horizontal, 20).padding(.bottom, 20)
+                    .frame(maxWidth: .infinity)
             }.scrollDismissesKeyboard(.interactively)
         }
         .onAppear {
-            hasImageKey = AssistantConnection.key(for: .openai) != nil
+            hasImageKey = previewFixture || AssistantConnection.key(for: .openai) != nil
             guard let collection = store.collection(collectionID) else { return }
             symbol = collection.symbol
             artwork = collection.artwork
@@ -158,11 +153,7 @@ struct CollectionArtworkEditor: View {
         }
         .onChange(of: mode) { _, value in
             if value != 1 { photo = nil }
-            if value != 2 {
-                generation?.cancel()
-            } else if subject.isEmpty {
-                subject = l("artwork.prompt.\(theme)")
-            }
+            if value != 2 { generation?.cancel() }
             error = nil
         }
         .onDisappear { generation?.cancel() }
@@ -178,78 +169,245 @@ struct CollectionArtworkEditor: View {
         }
     }
 
-    private var coverBuilder: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(l("artwork.themes")).font(.headline).accessibilityAddTraits(.isHeader)
-            ScrollView(.horizontal) {
-                HStack(alignment: .top, spacing: 10) {
-                    ForEach(themes, id: \.self) { choice in
-                        Button {
-                            theme = choice
-                            subject = l("artwork.prompt.\(choice)")
-                        } label: {
-                            VStack(spacing: 6) {
-                                ZStack(alignment: .topTrailing) {
-                                    Image("CoverTheme-\(choice)").resizable().scaledToFill()
-                                        .frame(width: 68, height: 68)
-                                        .clipShape(.rect(cornerRadius: 13))
-                                    if theme == choice {
-                                        Image(systemName: "checkmark.circle.fill").font(.caption.weight(.bold))
-                                            .foregroundStyle(.white).padding(6)
-                                    }
-                                }.frame(width: 68, height: 68).accessibilityHidden(true)
-                                Text(l("artwork.theme.\(choice)")).font(.caption).fixedSize()
+    private var themeGallery: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(l("artwork.themes")).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 12)], spacing: 12) {
+                ForEach(CoverTheme.allCases) { theme in
+                    Button {
+                        self.theme = theme
+                        prompt = CoverPrompt(subject: l(theme.subjects[0]), atmosphere: theme.atmosphere)
+                        renderedPrompt = nil
+                        candidates = []
+                        choices = nil
+                        customSubject = false
+                    } label: {
+                        Color.clear.aspectRatio(1, contentMode: .fit)
+                            .overlay {
+                                Image(theme.asset).resizable().scaledToFill().accessibilityHidden(true)
                             }
-                        }.buttonStyle(BlueRowPress())
-                            .accessibilityAddTraits(theme == choice ? .isSelected : [])
-                            .accessibilityIdentifier("coverTheme-\(choice)")
+                            .overlay(alignment: .bottomLeading) {
+                                Text(l(theme.title))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(12)
+                                    .background(alignment: .bottom) {
+                                        LinearGradient(
+                                            colors: [.clear, .black.opacity(0.75)],
+                                            startPoint: .top, endPoint: .bottom
+                                        ).padding(.top, -22)
+                                    }
+                            }.clipShape(.rect(cornerRadius: 16))
+                    }
+                    .buttonStyle(BlueRowPress())
+                    .accessibilityLabel(l(theme.title))
+                    .accessibilityIdentifier("coverTheme-\(theme.rawValue)")
+                }
+            }
+            if !hasImageKey { setupButton }
+        }
+    }
+
+    private func coverStudio(_ theme: CoverTheme) -> some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 4) {
+                Button {
+                    generation?.cancel()
+                    self.theme = nil
+                    error = nil
+                } label: {
+                    Image(systemName: "square.grid.2x2").frame(width: 44, height: 44)
+                }.buttonStyle(.glass)
+                    .accessibilityLabel(l("artwork.themes"))
+                    .accessibilityIdentifier("coverThemes")
+                Text(l(theme.title)).font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+            }
+            Color.clear.aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    if let candidate = candidates.first(where: { $0.id == artwork?.id }) ?? candidates.first,
+                        let image = ArtworkCache.image(candidate)
+                    {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    } else {
+                        Image(theme.asset).resizable().scaledToFill()
                     }
                 }
-            }.scrollIndicators(.hidden)
-            Button {
-                guard let data = UIImage(named: "CoverTheme-\(theme)")?.jpegData(compressionQuality: 0.9)
-                else { return }
-                artwork = CollectionArtwork(jpeg: data)
-                error = nil
-            } label: {
-                Label(l("artwork.useTheme"), systemImage: "photo")
-                    .font(.subheadline.weight(.medium)).frame(minHeight: 44)
-            }.buttonStyle(BlueRowPress())
-                .accessibilityIdentifier("useCoverTheme")
-            VStack(spacing: 0) {
-                TextField(l("artwork.subject"), text: $subject, axis: .vertical).lineLimit(1...3)
-                    .accessibilityIdentifier("artworkSubject")
-                    .padding(.horizontal, 14).padding(.vertical, 12)
-                Divider().padding(.horizontal, 14)
-                Picker(l("artwork.atmosphere"), selection: $atmosphere) {
-                    ForEach(atmospheres, id: \.self) { value in
-                        Text(l("artwork.mood.\(value)")).tag(value)
+                .overlay {
+                    if generating {
+                        Color.black.opacity(0.25)
+                        ProgressView().tint(.white)
+                            .padding(14).background(.regularMaterial, in: Circle())
+                            .accessibilityLabel(l("artwork.generating"))
                     }
-                }.pickerStyle(.menu).tint(.primary)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .padding(.horizontal, 8)
-                    .accessibilityIdentifier("coverAtmosphere")
-            }.background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
-                .accessibilityElement(children: .contain)
+                }
+                .clipShape(.rect(cornerRadius: 18))
+                .frame(maxWidth: 360)
+                .accessibilityHidden(true)
+
             if !candidates.isEmpty {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 6) {
+                HStack(spacing: 10) {
                     ForEach(Array(candidates.enumerated()), id: \.element.id) { index, candidate in
                         Button {
                             artwork = candidate
                         } label: {
-                            CollectionArtworkView(artwork: candidate, size: 52)
-                                .overlay(alignment: .bottomTrailing) {
+                            CollectionArtworkView(artwork: candidate, size: min(thumbnailSize, 56))
+                                .overlay {
                                     if artwork?.id == candidate.id {
-                                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.white, .blue)
+                                        RoundedRectangle(cornerRadius: 10).strokeBorder(.blue, lineWidth: 2)
                                     }
                                 }
                         }.buttonStyle(BlueRowPress())
                             .accessibilityLabel(l.format("artwork.variantNumber", index + 1))
                             .accessibilityAddTraits(artwork?.id == candidate.id ? .isSelected : [])
+                            .accessibilityIdentifier("coverVariant-\(index + 1)")
+                    }
+                }.disabled(generating)
+            }
+
+            VStack(spacing: 6) {
+                promptButton(prompt.subject, field: .subject, identifier: "artworkSubject")
+                promptButton(
+                    l("artwork.mood.\(prompt.atmosphere)"), field: .atmosphere, identifier: "coverAtmosphere")
+            }.disabled(generating)
+
+            if customSubject {
+                TextField(l("artwork.subject"), text: $prompt.subject)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($enteringSubject)
+                    .onSubmit {
+                        customSubject = false
+                        choices = nil
+                    }
+                    .accessibilityIdentifier("customCoverSubject")
+            } else if let choices {
+                promptChoices(choices, theme: theme)
+            }
+
+            if hasImageKey {
+                HStack(spacing: 10) {
+                    Button {
+                        randomize(theme)
+                    } label: {
+                        Image(systemName: "shuffle").frame(width: 44, height: 44)
+                    }.buttonStyle(.glass)
+                        .accessibilityLabel(l("artwork.shuffle"))
+                        .accessibilityIdentifier("shuffleCover")
+                    Button(action: generate) {
+                        Label(
+                            l(renderedPrompt == prompt ? "artwork.moreVariants" : "artwork.generate"),
+                            systemImage: "sparkles"
+                        )
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .tint(.blue)
+                    .accessibilityIdentifier("generateCover")
+                    .disabled(!prompt.valid)
+                }.disabled(generating)
+                Text(l("artwork.privacy")).font(.caption).foregroundStyle(.secondary)
+            } else {
+                setupButton
+            }
+            if candidates.isEmpty {
+                Button {
+                    guard let data = UIImage(named: theme.asset)?.jpegData(compressionQuality: 0.9) else { return }
+                    artwork = CollectionArtwork(jpeg: data)
+                    stagedTheme = theme
+                } label: {
+                    Text(l("artwork.useTheme")).font(.footnote.weight(.medium)).frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("useCoverTheme")
+                .disabled(generating)
+            }
+        }
+    }
+
+    private var setupButton: some View {
+        Button(l("artwork.setup")) {
+            navigation.artworkRequestsSetup = true
+            close()
+        }.buttonStyle(.glass)
+            .frame(minHeight: 44)
+    }
+
+    private func promptButton(_ value: String, field: CoverChoices, identifier: String) -> some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.24)) {
+                choices = choices == field ? nil : field
+                customSubject = false
+            }
+        } label: {
+            Text(value.isEmpty ? l("artwork.subject") : value)
+                .font(.headline.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .underline()
+                .foregroundStyle(choices == field ? Color.blue : Color.primary)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .background(choices == field ? Color.blue.opacity(0.1) : .clear, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(BlueRowPress())
+        .accessibilityLabel(l(field == .subject ? "artwork.subject" : "artwork.atmosphere"))
+        .accessibilityValue(value)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func promptChoices(_ field: CoverChoices, theme: CoverTheme) -> some View {
+        ViewThatFits(in: .horizontal) {
+            choiceList(field, theme: theme).fixedSize(horizontal: true, vertical: false)
+            ScrollView(.horizontal) { choiceList(field, theme: theme) }.scrollIndicators(.hidden)
+        }
+        .frame(maxWidth: .infinity)
+        .disabled(generating)
+    }
+
+    private func choiceList(_ field: CoverChoices, theme: CoverTheme) -> some View {
+        HStack(spacing: 8) {
+            if field == .subject {
+                ForEach(theme.subjects, id: \.self) { key in
+                    let value = l(key)
+                    choiceButton(value, selected: prompt.subject == value, id: key) { prompt.subject = value }
+                }
+                choiceButton(l("artwork.customSubject"), selected: customSubject, id: "customCover") {
+                    customSubject = true
+                    enteringSubject = true
+                }
+            } else {
+                ForEach(CoverTheme.atmospheres, id: \.self) { value in
+                    choiceButton(l("artwork.mood.\(value)"), selected: prompt.atmosphere == value, id: value) {
+                        prompt.atmosphere = value
                     }
                 }
             }
-        }.disabled(generating)
+        }
+    }
+
+    private func choiceButton(
+        _ label: String, selected: Bool, id: String, action: @escaping @MainActor () -> Void
+    ) -> some View {
+        Button {
+            customSubject = false
+            action()
+        } label: {
+            Text(label).font(.subheadline).fixedSize()
+                .padding(.horizontal, 12).frame(minHeight: 44)
+                .background(selected ? Color.blue.opacity(0.16) : Color.secondary.opacity(0.09), in: Capsule())
+        }.buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier("coverChoice-\(id)")
+    }
+
+    private func randomize(_ theme: CoverTheme) {
+        let subjects = theme.subjects.map { l($0) }.filter { $0 != prompt.subject }
+        let moods = CoverTheme.atmospheres.filter { $0 != prompt.atmosphere }
+        guard let subject = subjects.randomElement(), let atmosphere = moods.randomElement() else { return }
+        prompt = CoverPrompt(subject: subject, atmosphere: atmosphere)
+        generate()
     }
 
     private func close() { if let closeSheet { closeSheet() } else { dismiss() } }
@@ -262,21 +420,87 @@ struct CollectionArtworkEditor: View {
             close()
         } catch { self.error = "artwork.failed" }
     }
+    private var previewFixture: Bool {
+        #if DEBUG
+            let args = ProcessInfo.processInfo.arguments
+            return args.contains("--uitest") && args.contains("--test-cover-generation")
+        #else
+            return false
+        #endif
+    }
+
     private func generate() {
-        guard let key = AssistantConnection.key(for: .openai), !generating else { return }
-        let prompt = subject
-        let mood = l("artwork.mood.\(atmosphere)")
+        guard !generating, prompt.valid, let theme else { return }
+        let key = previewFixture ? nil : AssistantConnection.key(for: .openai)
+        guard previewFixture || key != nil else { return }
+        let requested = prompt
+        let mood = l("artwork.mood.\(requested.atmosphere)")
+        choices = nil
+        customSubject = false
+        enteringSubject = false
         generating = true
         error = nil
         generation = Task {
             defer { generating = false }
             do {
-                let next = try await CollectionArtworkService.generate(prompt: prompt, atmosphere: mood, key: key)
+                let next: [CollectionArtwork]
+                if let key {
+                    next = try await CollectionArtworkService.generate(
+                        prompt: requested.subject, atmosphere: mood, key: key)
+                } else {
+                    #if DEBUG
+                        next = CoverTheme.allCases.filter { $0 != theme }.prefix(3).compactMap { fixture in
+                            UIImage(named: fixture.asset)?.jpegData(compressionQuality: 0.8).map {
+                                CollectionArtwork(jpeg: $0)
+                            }
+                        }
+                    #else
+                        throw BlueError.assistantNotConfigured
+                    #endif
+                }
                 try Task.checkCancellation()
-                candidates = next
-            } catch is CancellationError {} catch {
+                withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) {
+                    candidates = next
+                    artwork = next.first
+                    renderedPrompt = requested
+                    stagedTheme = theme
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
                 self.error = (error as? BlueError)?.key ?? "artwork.failed"
             }
+        }
+    }
+}
+
+private enum CoverChoices {
+    case subject, atmosphere
+}
+
+private struct CoverPrompt: Equatable {
+    var subject: String
+    var atmosphere: String
+    var valid: Bool { subject.count <= 240 && !subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}
+
+private enum CoverTheme: String, CaseIterable, Identifiable {
+    case fantasy, city, ocean, retro, space, nature, animals, abstract
+
+    static let atmospheres = ["dusk", "mist", "sun", "moon", "neon", "flash", "ink"]
+    var id: String { rawValue }
+    var title: String { "artwork.theme.\(rawValue)" }
+    var asset: String { "CoverTheme-\(rawValue)" }
+    var subjects: [String] {
+        ["artwork.prompt.\(rawValue)", "artwork.prompt.\(rawValue).2", "artwork.prompt.\(rawValue).3"]
+    }
+    var atmosphere: String {
+        switch self {
+        case .fantasy, .nature: "mist"
+        case .city: "neon"
+        case .ocean, .animals: "sun"
+        case .space: "moon"
+        case .retro: "flash"
+        case .abstract: "ink"
         }
     }
 }

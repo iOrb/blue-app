@@ -416,8 +416,13 @@ struct AssistantDock: View {
         case .collection(let id): collectionLink(id)
         case .collectionView(let id, let query):
             if let collection = store.collection(id) {
-                Text(l.text(collection.title)).font(.title2.weight(.semibold))
-                records(query.apply(to: store.records(in: id), fields: collection.fields, locale: l.locale).map(\.id))
+                if collection.isPrivate == true {
+                    collectionLink(id)
+                } else {
+                    Text(l.text(collection.title)).font(.title2.weight(.semibold))
+                    records(
+                        query.apply(to: store.records(in: id), fields: collection.fields, locale: l.locale).map(\.id))
+                }
             }
         case .confirmCollectionChange(let change):
             Text(l("field.confirmMigration"))
@@ -472,8 +477,17 @@ struct AssistantDock: View {
         }
     }
     @ViewBuilder private func records(_ ids: [UUID], fields: [String] = [], compact: Bool = false) -> some View {
+        let privateCollections = Set(
+            ids.compactMap { id -> UUID? in
+                guard let record = store.record(id), store.collection(record.collectionID)?.isPrivate == true else {
+                    return nil
+                }
+                return record.collectionID
+            })
         ForEach(ids, id: \.self) { id in
-            if let record = store.record(id), let collection = store.collection(record.collectionID) {
+            if let record = store.record(id), let collection = store.collection(record.collectionID),
+                !privateCollections.contains(collection.id)
+            {
                 Button {
                     assistant.selectRecord(id)
                     open(.record(id))
@@ -497,6 +511,7 @@ struct AssistantDock: View {
                 }
             }
         }
+        ForEach(privateCollections.sorted(using: KeyPathComparator(\.uuidString)), id: \.self) { collectionLink($0) }
     }
     @ViewBuilder private func notes(_ ids: [UUID], compact: Bool = false) -> some View {
         ForEach(ids, id: \.self) { id in
@@ -505,9 +520,13 @@ struct AssistantDock: View {
                     assistant.selectNote(id)
                     open(.note(id))
                 } label: {
-                    Text(l.text(note.title)).font(.title3.weight(.semibold)).frame(minHeight: 44)
+                    if note.isPrivate == true {
+                        Label(l.text(note.title), systemImage: "lock.fill").frame(minHeight: 44)
+                    } else {
+                        Text(l.text(note.title)).font(.title3.weight(.semibold)).frame(minHeight: 44)
+                    }
                 }.buttonStyle(.plain)
-                if !compact {
+                if !compact, note.isPrivate != true {
                     Text(SavedWebLink.attributedText(l.text(note.markdown))).frame(
                         maxWidth: .infinity, alignment: .leading)
                 }
@@ -535,7 +554,10 @@ struct AssistantDock: View {
             Button {
                 open(.collection(id))
             } label: {
-                Label(l.text(collection.title), systemImage: "square.stack").font(.title3).frame(minHeight: 50)
+                Label(
+                    l.text(collection.title), systemImage: collection.isPrivate == true ? "lock.fill" : "square.stack"
+                )
+                .font(.title3).frame(minHeight: 50)
             }.buttonStyle(.plain)
         }
     }

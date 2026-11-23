@@ -1440,5 +1440,6 @@ struct BackupAndArtworkTests {
         #expect(body["output_format"] as? String == "jpeg")
         #expect((body["prompt"] as? String)?.contains("Blue forest. Atmosphere: Moonlight") == true)
         #expect((body["prompt"] as? String)?.contains("fine film grain") == true)
+        #expect((body["prompt"] as? String)?.contains("a single recognizable focal motif") == true)
     }
 }

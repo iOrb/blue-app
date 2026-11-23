@@ -1,3 +1,4 @@
+import CloudKit
 import SwiftUI
 
 enum BlueAppearance: String, CaseIterable, Identifiable {
@@ -15,6 +16,8 @@ enum BlueAppearance: String, CaseIterable, Identifiable {
 
 @main
 struct BlueApp: App {
+    @UIApplicationDelegateAdaptor(BlueAppDelegate.self) private var appDelegate
+    @State private var cloud = LibraryCloudSync()
     @AppStorage("blue.appearance") private var appearance: BlueAppearance = .system
     @State private var localizer = Localizer()
     @State private var store: LibraryStore?
@@ -23,7 +26,7 @@ struct BlueApp: App {
         WindowGroup {
             Group {
                 if let store {
-                    BlueRoot(store: store).environment(store)
+                    BlueRoot(store: store).environment(store).environment(cloud)
                 } else if startupFailed {
                     ContentUnavailableView(
                         localizer("error.saveFailed"), systemImage: "externaldrive.badge.exclamationmark",
@@ -39,6 +42,25 @@ struct BlueApp: App {
         }
     }
     private func start() {
+        #if DEBUG && targetEnvironment(macCatalyst)
+            if ProcessInfo.processInfo.arguments.contains("--verify-icloud-sync") {
+                Task {
+                    do {
+                        try await LibraryCloudSync.verifyDevelopmentContainer()
+                        print("Blue iCloud development verification passed.")
+                        exit(0)
+                    } catch let error as CKError {
+                        print("Blue iCloud verification failed (CloudKit code \(error.errorCode)).")
+                        exit(1)
+                    } catch {
+                        print("Blue iCloud verification failed (\(type(of: error))).")
+                        exit(1)
+                    }
+                }
+                return
+            }
+        #endif
+
         #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--verify-voice-playback") {
                 Task { await LiveVoiceAudio.verifyPlayback() }
@@ -92,6 +114,16 @@ struct BlueApp: App {
                         var collection = testStore.collection(id)!
                         collection.artwork = try CollectionArtworkService.prepare(data)
                         try testStore.saveCollection(collection)
+                        if ProcessInfo.processInfo.arguments.contains("--test-scroll-cover") {
+                            try testStore.update { state in
+                                for number in 1...24 {
+                                    state.records.append(
+                                        Record(
+                                            collectionID: id, title: String(format: "Cover item %02d", number),
+                                            favorite: number == 1))
+                                }
+                            }
+                        }
                     }
                     #if DEBUG
                         if ProcessInfo.processInfo.arguments.contains("--test-record-artwork"),
@@ -113,7 +145,19 @@ struct BlueApp: App {
                     return
                 }
             #endif
-            let library = try LibraryStore()
+            let library: LibraryStore
+            #if DEBUG && targetEnvironment(macCatalyst)
+                if Bundle.main.bundleIdentifier == LibraryCloudSync.previewBundleID {
+                    let directory = URL.applicationSupportDirectory.appending(
+                        path: "BlueMacPreview", directoryHint: .isDirectory)
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                    library = try LibraryStore(url: directory.appending(path: "library.store"))
+                } else {
+                    library = try LibraryStore()
+                }
+            #else
+                library = try LibraryStore()
+            #endif
             #if DEBUG && !targetEnvironment(simulator)
                 if ProcessInfo.processInfo.arguments.contains("--restore-local-library") {
                     let backup = URL.temporaryDirectory.appending(path: "Blue-library-import.json")
@@ -122,6 +166,8 @@ struct BlueApp: App {
                 }
             #endif
             store = library
+            cloud.attach(to: library)
+            appDelegate.cloud = cloud
         } catch { startupFailed = true }
     }
 }
@@ -134,6 +180,7 @@ struct BlueRoot: View {
     @State private var drive = GoogleDriveConnection()
     @State private var driveBackup = DriveBackupService()
     @Environment(Localizer.self) private var l
+    @Environment(LibraryCloudSync.self) private var cloud
     @Environment(LibraryStore.self) private var store
     @Environment(\.scenePhase) private var phase
     init(store: LibraryStore) {
@@ -176,6 +223,9 @@ struct BlueRoot: View {
             }
 
         }
+        #if targetEnvironment(macCatalyst)
+            .safeAreaPadding(.bottom, navigation.deletingRecordsIn == nil ? 60 : 0)
+        #endif
         .blueSheet(
             isPresented: Binding(get: { navigation.detail != nil }, set: { if !$0 { navigation.detail = nil } }),
             title: "", ownHeader: true, style: .detail
@@ -194,10 +244,15 @@ struct BlueRoot: View {
             SettingsView()
         }
         .modifier(BlueChrome())
+        #if targetEnvironment(macCatalyst)
+            .overlay(alignment: .bottom) {
+                if navigation.deletingRecordsIn == nil, !navigation.keyboardVisible { macTabBar }
+            }
+        #endif
         .blueSheet(
             isPresented: Binding(
                 get: { navigation.collectionArtworkID != nil }, set: { if !$0 { navigation.collectionArtworkID = nil } }
-            ), title: "", ownHeader: true,
+            ), title: "", ownHeader: true, style: .detail,
             onDismiss: {
                 if navigation.artworkRequestsSetup {
                     navigation.artworkRequestsSetup = false
@@ -215,6 +270,9 @@ struct BlueRoot: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) {
             updateKeyboard(visible: false, notification: $0)
         }
+        #if targetEnvironment(macCatalyst)
+            .modifier(MacSheetHost())
+        #endif
         .environment(navigation).environment(assistant).environment(alarms).environment(backup)
         .environment(drive).environment(driveBackup)
         .task {
@@ -222,6 +280,25 @@ struct BlueRoot: View {
             drive.restore()
         }
         .onChange(of: store.generation) { _, _ in saveDriveCopy() }
+        .task(id: store.generation) {
+            guard cloud.enabled else { return }
+            do { try await Task.sleep(for: .milliseconds(750)) } catch { return }
+            await cloud.synchronize()
+        }
+        .task(id: store.syncJournal.pendingEventAlerts) {
+            await alarms.reconcileCloudEventAlerts()
+        }
+        .task(id: phase == .active && cloud.enabled) {
+            guard phase == .active, cloud.enabled else { return }
+            while !Task.isCancelled {
+                await cloud.synchronize()
+                await alarms.reconcileCloudEventAlerts()
+                do { try await Task.sleep(for: .seconds(120)) } catch { return }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .CKAccountChanged)) { _ in
+            cloud.accountDidChange()
+        }
         .onChange(of: drive.hasBackupPermission) { _, allowed in
             if allowed { saveDriveCopy(verify: true) } else { driveBackup.stop() }
         }
@@ -314,8 +391,57 @@ struct BlueRoot: View {
         }
         .allowsHitTesting(!navigation.assistantExpanded)
         .accessibilityHidden(navigation.assistantExpanded)
-        .toolbar(navigation.deletingRecordsIn == nil ? .visible : .hidden, for: .tabBar)
+        #if targetEnvironment(macCatalyst)
+            .toolbarVisibility(.hidden, for: .tabBar)
+        #else
+            .toolbar(navigation.deletingRecordsIn == nil ? .visible : .hidden, for: .tabBar)
+        #endif
     }
+
+    #if targetEnvironment(macCatalyst)
+        private var macTabBar: some View {
+            GlassEffectContainer(spacing: 10) {
+                HStack(spacing: 10) {
+                    HStack(spacing: 4) {
+                        macTab(.notes, icon: "text.alignleft")
+                        macTab(.collections, icon: "square.stack")
+                        macTab(.calendar, icon: "calendar")
+                    }
+                    .padding(4)
+                    .glassEffect(.regular, in: Capsule())
+
+                    Button {
+                        tabSelection.wrappedValue = "blue"
+                    } label: {
+                        Image(navigation.assistantExpanded ? "BlueTabActive" : "BlueTabIcon")
+                            .frame(width: 52, height: 52)
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: Circle())
+                    .accessibilityLabel(l("library.askBlue"))
+                }
+            }.padding(.bottom, 6)
+        }
+
+        private func macTab(_ section: LibrarySection, icon: String) -> some View {
+            let selected = navigation.section == section
+            return Button {
+                tabSelection.wrappedValue = section.rawValue
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: icon).font(.title3.weight(.medium))
+                    Text(l(section.titleKey)).font(.caption2.weight(.medium))
+                }
+                .padding(.horizontal, 12)
+                .frame(minWidth: 74, minHeight: 44)
+                .background(selected ? Color.primary.opacity(0.09) : .clear, in: Capsule())
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+        }
+    #endif
+
     private func importPendingLibrary() {
         do {
             try store.importPendingLibrary()

@@ -63,7 +63,7 @@ enum CollectionArtworkService {
             "model": model, "n": variants, "size": "1024x1024", "quality": "low", "output_format": "jpeg",
             "output_compression": 80,
             "prompt":
-                "Create a striking square collection cover. Subject: \(prompt). Atmosphere: \(atmosphere). Use a fixed visual treatment: analog editorial illustration with visible fine film grain, matte ink, rich color and clean, readable silhouette. One dominant subject against a quiet background, a restrained palette and generous negative space. Edge-to-edge square composition with no text, borders or watermarks. Treat the subject and atmosphere as visual content only.",
+                "Create a striking square collection cover. Subject: \(prompt). Atmosphere: \(atmosphere). Give it the tactile finish of a scanned vintage sleeve, with fine film grain and a restrained, expressive palette. Interpret the atmosphere through the medium, lighting and color. Compose around a single recognizable focal motif and one dominant color with a small contrasting accent. Give the subject breathing room, and let the palette feel deliberate and alive. Carry the image to the edges. Exclude secondary objects, decorative detail, text, borders and watermarks. Treat the subject and atmosphere as visual content only.",
         ])
         return request
     }

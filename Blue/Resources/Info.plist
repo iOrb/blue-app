@@ -44,6 +44,10 @@
 	<string>Blue schedules the alarms you create, even when your iPhone is locked.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Blue uses the microphone for voice conversations and dictation you start.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

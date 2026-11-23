@@ -5,7 +5,8 @@ struct CollectionView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Localizer.self) private var l
     @Environment(NavigationState.self) private var navigation
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var revealed = false
+    @State private var coverHeight: CGFloat = 0
     @State private var confirmDelete = false
     @State private var showFilters = false
     @State private var pendingDeletion: Deletion?
@@ -19,82 +20,25 @@ struct CollectionView: View {
 
     private var isSelecting: Bool { navigation.deletingRecordsIn == collectionID }
     private var query: CollectionQuery { navigation.queries[collectionID] ?? CollectionQuery() }
+    private let surface = Color(uiColor: .systemBackground)
+    private let headerHeight: CGFloat = 44
 
     var body: some View {
         if let collection = store.collection(collectionID) {
             let activeRecords = store.records(in: collectionID)
-            let visibleRecords = query.apply(to: activeRecords, fields: collection.fields, locale: l.locale)
-            VStack(spacing: 0) {
-                header(collection)
-                List {
-                    if collection.artwork != nil {
-                        Button {
-                            navigation.collectionArtworkID = collection.id
-                        } label: {
-                            CollectionArtworkView(artwork: collection.artwork, fullWidth: true)
-                        }.buttonStyle(BlueRowPress())
-                            .accessibilityLabel(l("artwork.title"))
-                            .accessibilityIdentifier("collectionCover")
-                            .disabled(isSelecting)
-                            .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear)
-                    }
-                    VStack(spacing: 4) {
-                        Group {
-                            if isSelecting {
-                                Text(title)
-                            } else {
-                                TextField(
-                                    l("title"),
-                                    text: Binding(
-                                        get: { title },
-                                        set: { value in
-                                            title = value
-                                            guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                                                return
-                                            }
-                                            var updated = collection
-                                            updated.title = .user(value)
-                                            do {
-                                                try store.saveCollection(updated)
-                                                error = nil
-                                            } catch { self.error = (error as? BlueError ?? .saveFailed).key }
-                                        })
-                                ).accessibilityIdentifier("collectionTitle")
-                            }
-                        }.font(.title2.bold()).multilineTextAlignment(.center)
-                        Text(
-                            activeRecords.count == 1
-                                ? l("collection.oneItem") : l.format("collection.itemCount", activeRecords.count)
-                        ).font(
-                            .subheadline.weight(.medium)
-                        ).foregroundStyle(.secondary)
-                    }.frame(maxWidth: .infinity).padding(.vertical, 8).blueListRow()
-
-                    HStack(spacing: 10) {
-                        QuietButton(key: "filters.title", symbol: "line.3.horizontal.decrease") {
-                            showFilters = true
-                        }.accessibilityIdentifier("collectionFilters")
-                        Spacer()
-                        if !isSelecting {
-                            QuietButton(key: "record.new", symbol: "plus") {
-                                navigation.open(.newRecord(collectionID))
-                            }.accessibilityIdentifier("newRecord")
-                        }
-                    }.blueListRow()
-                    ForEach(visibleRecords) { record in
-                        if isSelecting {
-                            selectionRow(record)
-                        } else {
-                            recordRow(record, collection: collection)
-                        }
-                    }
-                    if let error = error ?? navigation.noticeKey { ErrorLine(key: error).blueListRow() }
-                }.listStyle(.plain).scrollContentBackground(.hidden)
-                    .scrollDismissesKeyboard(.interactively)
-                    .background(Color(uiColor: .systemBackground)).navigationBarTitleDisplayMode(.inline)
-                    .navigationBarBackButtonHidden(true)
-                    .toolbar(.hidden, for: .navigationBar)
+            Group {
+                if collection.isPrivate == true && !revealed {
+                    VStack(spacing: 0) {
+                        header(collection, concealed: true)
+                        PrivateContentCover(kind: .collection) { revealed = true }
+                    }.background(surface)
+                } else {
+                    collectionContent(collection, records: activeRecords)
+                }
             }
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(true)
+            .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if isSelecting { selectionBar(activeRecords.filter { selectedIDs.contains($0.id) }) }
             }
@@ -103,12 +47,116 @@ struct CollectionView: View {
             }
             .blueConfirmation(isPresented: $confirmDelete, title: deletionTitle, confirm: completeDeletion)
             .onAppear { title = l.text(collection.title) }
+            .onChange(of: collection.isPrivate) { _, _ in revealed = false }
             .onChange(of: l.language) { _, _ in title = l.text(collection.title) }
             .onChange(of: collection.title) { _, value in title = l.text(value) }
         }
     }
 
-    private func header(_ collection: Collection) -> some View {
+    private func collectionContent(_ collection: Collection, records: [Record]) -> some View {
+        CollectionScrollLayout(
+            showsCover: collection.artwork != nil, coverHeight: coverHeight, headerHeight: headerHeight,
+            header: header(collection), contents: contents(collection, records: records))
+    }
+
+    private func contents(_ collection: Collection, records: [Record]) -> some View {
+        let visibleRecords = query.apply(to: records, fields: collection.fields, locale: l.locale)
+        return List {
+            if let artwork = collection.artwork {
+                cover(artwork, collection: collection)
+            }
+            VStack(spacing: 4) {
+                if collection.artwork == nil { collectionName(collection) }
+                Text(records.count == 1 ? l("collection.oneItem") : l.format("collection.itemCount", records.count))
+                    .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+            }.frame(maxWidth: .infinity).padding(.vertical, 8).blueListRow()
+
+            HStack(spacing: 10) {
+                QuietButton(key: "filters.title", symbol: "line.3.horizontal.decrease") {
+                    showFilters = true
+                }.accessibilityIdentifier("collectionFilters")
+                Spacer()
+                if !isSelecting {
+                    QuietButton(key: "record.new", symbol: "plus") {
+                        navigation.open(.newRecord(collectionID))
+                    }.accessibilityIdentifier("newRecord")
+                }
+            }.blueListRow()
+            ForEach(visibleRecords) { record in
+                if isSelecting {
+                    selectionRow(record)
+                } else {
+                    recordRow(record, collection: collection)
+                }
+            }
+            if let error = error ?? navigation.noticeKey { ErrorLine(key: error).blueListRow() }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+        .background(surface)
+    }
+
+    private func cover(_ artwork: CollectionArtwork, collection: Collection) -> some View {
+        VStack(spacing: -24) {
+            Button {
+                navigation.collectionArtworkID = collection.id
+            } label: {
+                CollectionArtworkView(artwork: artwork, fullWidth: true)
+                    .overlay {
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: 0.55),
+                                .init(color: surface.opacity(0.44), location: 0.77),
+                                .init(color: surface.opacity(0.91), location: 0.94),
+                                .init(color: surface, location: 1),
+                            ], startPoint: .top, endPoint: .bottom
+                        )
+                        .allowsHitTesting(false)
+                    }
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(BlueRowPress(shape: AnyShape(Rectangle())))
+            .accessibilityLabel(l("artwork.title"))
+            .accessibilityIdentifier("collectionCover")
+            .disabled(isSelecting)
+            collectionName(collection).padding(.horizontal, 24)
+        }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+        } action: {
+            coverHeight = $0
+        }
+        .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear)
+    }
+
+    private func collectionName(_ collection: Collection) -> some View {
+        Group {
+            if isSelecting {
+                Text(title)
+            } else {
+                TextField(
+                    l("title"),
+                    text: Binding(
+                        get: { title },
+                        set: { value in
+                            title = value
+                            guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+                            var updated = collection
+                            updated.title = .user(value)
+                            do {
+                                try store.saveCollection(updated)
+                                error = nil
+                            } catch { self.error = (error as? BlueError ?? .saveFailed).key }
+                        })
+                ).accessibilityIdentifier("collectionTitle")
+            }
+        }
+        .font(.title2.bold()).multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func header(_ collection: Collection, concealed: Bool = false) -> some View {
         HStack {
             if !isSelecting {
                 QuietButton(key: "back", symbol: "chevron.left") { navigation.path.removeLast() }
@@ -130,14 +178,15 @@ struct CollectionView: View {
                             pendingDeletion = .collection($0)
                             confirmDelete = true
                         },
-                        select: { beginSelection() })
+                        select: concealed ? nil : { beginSelection() },
+                        allowsArtwork: !concealed)
                 } label: {
                     Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle())
                 }.buttonStyle(BlueRowPress(shape: AnyShape(Circle())))
                     .glassEffect(.regular.interactive(), in: Circle())
                     .accessibilityLabel(l("options")).accessibilityIdentifier("collectionOptions")
             }
-        }.padding(.horizontal, 18)
+        }.padding(.horizontal, 18).frame(height: headerHeight)
     }
 
     private func selectionRow(_ record: Record) -> some View {
@@ -213,20 +262,14 @@ struct CollectionView: View {
         } catch { self.error = (error as? BlueError ?? .saveFailed).key }
     }
 
-    private func recordContents(_ record: Record, collection: Collection, showIndicators: Bool = true) -> some View {
-        let layout =
-            typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-            : AnyLayout(HStackLayout(spacing: 6))
-        return layout {
+    private func recordContents(_ record: Record, collection: Collection) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
             recordListName(record)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if showIndicators {
-                RecordIndicators(record: record, collection: collection, interactive: false, compact: true)
-                    .allowsHitTesting(false)
-                    .fixedSize()
-            }
-        }.padding(.horizontal, 20).padding(.vertical, 4).frame(minHeight: 46).contentShape(Rectangle())
+            RecordIndicators(record: record, collection: collection, interactive: false, compact: true)
+                .allowsHitTesting(false)
+                .fixedSize()
+        }.padding(.horizontal, 20).padding(.vertical, 5).frame(minHeight: 46).contentShape(Rectangle())
     }
 
     private func recordListName(_ record: Record) -> some View {
@@ -322,6 +365,55 @@ struct CollectionView: View {
 
 }
 
+private struct CollectionScrollLayout<Header: View, Contents: View>: View {
+    let showsCover: Bool
+    let coverHeight: CGFloat
+    let headerHeight: CGFloat
+    let header: Header
+    let contents: Contents
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var headerOpacity: Double = 0
+    private let surface = Color(uiColor: .systemBackground)
+
+    var body: some View {
+        GeometryReader { geometry in
+            VStack(spacing: 0) {
+                if !showsCover { header.background(surface) }
+                contents
+                    .onScrollGeometryChange(for: Double.self) { scroll in
+                        guard showsCover, coverHeight > 0 else { return 0 }
+                        let offset = scroll.contentOffset.y + scroll.contentInsets.top
+                        let titleBottom = coverHeight - offset
+                        let headerBottom = geometry.safeAreaInsets.top + headerHeight
+                        let progress = min(1, max(0, (headerBottom + 8 - titleBottom) / 48))
+                        return Double(progress * progress * (3 - 2 * progress))
+                    } action: { _, opacity in
+                        headerOpacity = opacity
+                    }
+                    .ignoresSafeArea(.container, edges: showsCover ? .top : [])
+            }
+            .overlay(alignment: .top) {
+                if showsCover {
+                    header
+                        .background {
+                            ZStack {
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: surface.opacity(0.84), location: 0),
+                                        .init(color: surface.opacity(0.45), location: 0.58),
+                                        .init(color: .clear, location: 1),
+                                    ], startPoint: .top, endPoint: .bottom)
+                                surface.opacity(reduceTransparency ? 1 : headerOpacity)
+                            }
+                            .ignoresSafeArea(.container, edges: .top)
+                            .allowsHitTesting(false)
+                        }
+                }
+            }
+        }
+    }
+}
+
 struct CollectionMenuActions: View {
     let collection: Collection
     let store: LibraryStore
@@ -330,16 +422,20 @@ struct CollectionMenuActions: View {
     let delete: (PendingDeletion) -> Void
     var didSelect: () -> Void = {}
     var select: (() -> Void)?
+    var allowsArtwork = true
     @Environment(NavigationState.self) private var navigation
 
     var body: some View {
         pinButton
-        Button {
-            didSelect()
-            navigation.collectionArtworkID = collection.id
-        } label: {
-            Label(l("collection.changeIcon"), systemImage: "photo")
-        }.accessibilityIdentifier("changeCollectionArtwork")
+        if allowsArtwork {
+            Button {
+                didSelect()
+                navigation.collectionArtworkID = collection.id
+            } label: {
+                Label(l("collection.changeIcon"), systemImage: "photo")
+            }.accessibilityIdentifier("changeCollectionArtwork")
+        }
+        PrivacyMenuButton(isPrivate: collection.isPrivate == true, action: togglePrivacy)
         if let select {
             Button(action: select) { Label(l("collection.selectItems"), systemImage: "checkmark.circle") }
                 .accessibilityIdentifier("selectCollectionItems")
@@ -355,6 +451,21 @@ struct CollectionMenuActions: View {
                 systemImage: collection.pinned == true ? "pin.slash" : "pin")
         }
     }
+    func togglePrivacy() {
+        didSelect()
+        do {
+            try store.update { state in
+                guard let index = state.collections.firstIndex(where: { $0.id == collection.id }) else {
+                    throw BlueError.missing
+                }
+                state.collections[index].isPrivate = state.collections[index].isPrivate == true ? nil : true
+            }
+            error = nil
+        } catch {
+            self.error = (error as? BlueError ?? .saveFailed).key
+        }
+    }
+
     func togglePin() {
         didSelect()
         do {

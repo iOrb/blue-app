@@ -1,8 +1,11 @@
-import AlarmKit
 import Foundation
 import Observation
 import SwiftUI
 import UserNotifications
+
+#if !targetEnvironment(macCatalyst)
+    import AlarmKit
+#endif
 
 @MainActor
 protocol AlarmScheduling {
@@ -91,46 +94,59 @@ struct SystemEventNotifications: EventNotificationScheduling {
     }
 #endif
 
-private struct BlueAlarmMetadata: AlarmMetadata {}
+#if targetEnvironment(macCatalyst)
+    @MainActor
+    struct SystemAlarmScheduler: AlarmScheduling {
+        func authorize() async throws { throw BlueError.unsupported }
+        func schedule(_ alarm: SavedAlarm) async throws { throw BlueError.unsupported }
+        func cancel(_ id: UUID) throws {}
+        func scheduledIDs() throws -> Set<UUID> { [] }
+    }
+#else
+    private struct BlueAlarmMetadata: AlarmMetadata {}
 
-@MainActor
-final class SystemAlarmScheduler: AlarmScheduling {
-    func authorize() async throws {
-        guard try await AlarmManager.shared.requestAuthorization() == .authorized else {
-            throw BlueError.permissionDenied
+    @MainActor
+    final class SystemAlarmScheduler: AlarmScheduling {
+        func authorize() async throws {
+            guard try await AlarmManager.shared.requestAuthorization() == .authorized else {
+                throw BlueError.permissionDenied
+            }
+        }
+        func schedule(_ alarm: SavedAlarm) async throws {
+            let schedule: Alarm.Schedule
+            if alarm.weekdays.isEmpty {
+                schedule = .fixed(alarm.date)
+            } else {
+                let components = Calendar.current.dateComponents([.hour, .minute], from: alarm.date)
+                let weekdays: [Locale.Weekday] = [
+                    .sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday,
+                ]
+                schedule = .relative(
+                    .init(
+                        time: .init(hour: components.hour ?? 0, minute: components.minute ?? 0),
+                        repeats: .weekly(alarm.weekdays.map { weekdays[$0 - 1] })))
+            }
+            let title = LocalizedStringResource(stringLiteral: alarm.title)
+            let alert: AlarmPresentation.Alert
+            if #available(iOS 26.1, *) {
+                alert = AlarmPresentation.Alert(title: title)
+            } else {
+                alert = AlarmPresentation.Alert(
+                    title: title, stopButton: AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.fill")
+                )
+            }
+            let attributes = AlarmAttributes(
+                presentation: AlarmPresentation(alert: alert), metadata: BlueAlarmMetadata(), tintColor: Color.primary)
+            _ = try await AlarmManager.shared.schedule(
+                id: alarm.id, configuration: .alarm(schedule: schedule, attributes: attributes))
+        }
+        func cancel(_ id: UUID) throws { try AlarmManager.shared.cancel(id: id) }
+        func scheduledIDs() throws -> Set<UUID> {
+            guard AlarmManager.shared.authorizationState == .authorized else { return [] }
+            return Set(try AlarmManager.shared.alarms.map(\.id))
         }
     }
-    func schedule(_ alarm: SavedAlarm) async throws {
-        let schedule: Alarm.Schedule
-        if alarm.weekdays.isEmpty {
-            schedule = .fixed(alarm.date)
-        } else {
-            let components = Calendar.current.dateComponents([.hour, .minute], from: alarm.date)
-            let weekdays: [Locale.Weekday] = [.sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday]
-            schedule = .relative(
-                .init(
-                    time: .init(hour: components.hour ?? 0, minute: components.minute ?? 0),
-                    repeats: .weekly(alarm.weekdays.map { weekdays[$0 - 1] })))
-        }
-        let title = LocalizedStringResource(stringLiteral: alarm.title)
-        let alert: AlarmPresentation.Alert
-        if #available(iOS 26.1, *) {
-            alert = AlarmPresentation.Alert(title: title)
-        } else {
-            alert = AlarmPresentation.Alert(
-                title: title, stopButton: AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.fill"))
-        }
-        let attributes = AlarmAttributes(
-            presentation: AlarmPresentation(alert: alert), metadata: BlueAlarmMetadata(), tintColor: Color.primary)
-        _ = try await AlarmManager.shared.schedule(
-            id: alarm.id, configuration: .alarm(schedule: schedule, attributes: attributes))
-    }
-    func cancel(_ id: UUID) throws { try AlarmManager.shared.cancel(id: id) }
-    func scheduledIDs() throws -> Set<UUID> {
-        guard AlarmManager.shared.authorizationState == .authorized else { return [] }
-        return Set(try AlarmManager.shared.alarms.map(\.id))
-    }
-}
+#endif
 
 @MainActor
 @Observable
@@ -249,7 +265,11 @@ final class AlarmService {
         do {
             try await notifications.schedule(event)
             if event.nextOccurrence(after: .now) != nil {
-                try await saveEvent(event, expectedRevision: expectedRevision, ringing: true)
+                #if targetEnvironment(macCatalyst)
+                    try store.saveEvent(event, expectedRevision: expectedRevision)
+                #else
+                    try await saveEvent(event, expectedRevision: expectedRevision, ringing: true)
+                #endif
             } else {
                 try await savePastEvent(event, expectedRevision: expectedRevision)
             }
@@ -300,6 +320,65 @@ final class AlarmService {
         try store.update { $0.alarms.removeAll { $0.id == alarm.id } }
     }
 
+    /// Reconcile intent downloaded from iCloud with permissions already granted on this device.
+    /// The remote library record is already committed. A retry never writes an event back to iCloud.
+    func reconcileCloudEventAlerts() async {
+        for id in store.syncJournal.pendingEventAlerts ?? [] {
+            guard !Task.isCancelled, eventsInFlight.insert(id).inserted else { continue }
+            defer { eventsInFlight.remove(id) }
+            let event = store.state.events?.first { $0.id == id }
+            do {
+                try await reconcileCloudAlert(for: id, event: event)
+                guard store.state.events?.first(where: { $0.id == id }) == event else { continue }
+                var journal = store.syncJournal
+                journal.pendingEventAlerts?.remove(id)
+                try store.saveSyncJournal(journal)
+            } catch is CancellationError {
+                return
+            } catch {
+                errorKey = (error as? BlueError)?.key ?? BlueError.alarmFailed.key
+            }
+        }
+    }
+
+    private func reconcileCloudAlert(for id: UUID, event: CalendarEvent?) async throws {
+        let previousAlarm = store.state.alarms.first { $0.id == id }
+        let alert = event.flatMap { $0.notification == true && $0.nextOccurrence(after: .now) != nil ? $0 : nil }
+        let outdatedAlarm =
+            previousAlarm.map { prior in
+                guard let alert else { return true }
+                return alert.date != prior.date || alert.title != prior.title || alert.repeatDays != prior.weekdays
+            } ?? false
+        if let previousAlarm, outdatedAlarm {
+            try await delete(previousAlarm)
+        }
+        notifications.cancelNotification(for: id)
+        guard let alert else { return }
+        let permission = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        guard permission == .authorized || permission == .provisional || permission == .ephemeral else {
+            throw BlueError.notificationPermissionDenied
+        }
+        #if !targetEnvironment(macCatalyst)
+            guard AlarmManager.shared.authorizationState == .authorized else { throw BlueError.permissionDenied }
+        #endif
+        try await notifications.schedule(alert)
+        #if !targetEnvironment(macCatalyst)
+            do {
+                var alarm =
+                    store.state.alarms.first { $0.id == id }
+                    ?? SavedAlarm(id: id, title: alert.title, date: alert.date)
+                alarm.title = alert.title
+                alarm.date = alert.date
+                alarm.weekdays = alert.repeatDays
+                alarm.enabled = true
+                try await save(alarm)
+            } catch {
+                notifications.cancelNotification(for: id)
+                throw error
+            }
+        #endif
+    }
+
     func reconcile(timeZone: TimeZone = .current, now: Date = Date()) {
         do {
             let ids = try scheduler.scheduledIDs()
@@ -338,10 +417,12 @@ final class AlarmService {
     }
 
     func observe() async {
-        for await _ in AlarmManager.shared.alarmUpdates {
-            if Task.isCancelled { return }
-            reconcile()
-        }
+        #if !targetEnvironment(macCatalyst)
+            for await _ in AlarmManager.shared.alarmUpdates {
+                if Task.isCancelled { return }
+                reconcile()
+            }
+        #endif
     }
 
     func alarms(on date: Date, calendar: Calendar = .current) -> [SavedAlarm] {

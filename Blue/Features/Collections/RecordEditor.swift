@@ -62,9 +62,10 @@ struct RecordEditor: View {
                                     save()
                                 }), axis: .vertical
                         )
-                        .font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .font(.title2.bold()).fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, artwork == nil ? 14 : 0)
                         .accessibilityIdentifier("recordTitle")
                         if let draft, let collection = store.collection(draft.collectionID) {
                             let markers =
@@ -73,8 +74,16 @@ struct RecordEditor: View {
                                     $0.kind != .favorite
                                         && ($0.kind.isBoolean || $0.kind == .status || $0.kind == .rating)
                                 }
-                            PropertyFlow(spacing: 4) {
-                                ForEach(markers) { field in property(field, record: draft) }
+                            let primary = collection.quickFields()
+                            let additional = markers.filter { marker in !primary.contains { $0.id == marker.id } }
+                            PropertyFlow(centered: true, spacing: 12) {
+                                ForEach(primary) { field in property(field, record: draft, prominent: true) }
+                            }
+                            .padding(.top, 4).padding(.bottom, additional.isEmpty ? 8 : 0)
+                            if !additional.isEmpty {
+                                PropertyFlow(centered: true, spacing: 8) {
+                                    ForEach(additional) { field in property(field, record: draft) }
+                                }.padding(.bottom, 8)
                             }
                             PlainNoteBody(
                                 text: Binding(
@@ -180,10 +189,12 @@ struct RecordEditor: View {
         if let sheetDismiss { sheetDismiss() } else { dismiss() }
     }
 
-    private func property(_ field: FieldDefinition, record: Record, asField: Bool = false) -> some View {
+    private func property(
+        _ field: FieldDefinition, record: Record, asField: Bool = false, prominent: Bool = false
+    ) -> some View {
         PropertyControl(
             field: field, value: field.kind == .favorite ? .flag(record.isFavorite) : record.values[field.id],
-            asField: asField
+            asField: asField, prominent: prominent
         ) { value in
             guard var updated = draft else { return }
             var nextValue = value
